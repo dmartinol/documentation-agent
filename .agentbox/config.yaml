@@ -8,12 +8,15 @@ image:
     - make
     - python3
     - python3-pip
-    - helm
   toolchains:
     - name: uv
       url: https://github.com/astral-sh/uv/releases/download/0.5.30/uv-aarch64-unknown-linux-gnu.tar.gz
       sha256: d1ea4a2299768b2c8263db0abd8ea0de3b8052a34a51f5cf73094051456d4de2
       bin: /usr/local/uv-aarch64-unknown-linux-gnu/uv
+    - name: helm
+      url: https://get.helm.sh/helm-v3.16.3-linux-arm64.tar.gz
+      sha256: 5bd34ed774df6914b323ff84a0a156ea6ff2ba1eaf0113962fa773f3f9def798
+      bin: /usr/local/linux-arm64/helm
 verify:
   - uv --version
   - helm version --short
