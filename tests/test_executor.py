@@ -29,24 +29,24 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from knowledge_agent.config import Settings
-from knowledge_agent.executor import (
+from documentation_agent.config import Settings
+from documentation_agent.executor import (
     AGENT_ERROR_MESSAGES,
     DEADLINE_MESSAGE,
     LCORE_ERROR_MESSAGES,
     MISSING_CALLER_TOKEN_MESSAGE,
-    KnowledgeSearchExecutor,
+    DocumentationSearchExecutor,
 )
-from knowledge_agent.lcore_client import (
+from documentation_agent.lcore_client import (
     EvidenceStatus,
     LcoreError,
     LcoreErrorKind,
     LcoreEvidence,
     LcoreResult,
 )
-from knowledge_agent.mcp_auth import current_request_token
-from knowledge_agent.reasoning import AgentErrorKind
-from knowledge_agent.server import create_app
+from documentation_agent.mcp_auth import current_request_token
+from documentation_agent.reasoning import AgentErrorKind
+from documentation_agent.server import create_app
 
 GOOD_ANSWER = (
     "An OpenShift route exposes a service at a host name so external clients "
@@ -61,6 +61,8 @@ Step = SyncStep | AsyncStep
 
 def _settings(**overrides: str) -> Settings:
     env = {
+        "AGENT_ENV": "dev",
+        "AUTH_MODE": "none",
         "LCORE_AGENT_CARD_URL": (
             "http://lcore.test/.well-known/agent-card.json"
         )
@@ -92,7 +94,9 @@ class FakeSearchClient:
         self._results = list(results)
         self.calls: list[str] = []
 
-    async def search(self, query: str) -> LcoreResult:
+    async def search(
+        self, query: str, *, task_id: str | None = None
+    ) -> LcoreResult:
         self.calls.append(query)
         item = self._results.pop(0)
         if isinstance(item, Exception):
@@ -106,7 +110,7 @@ class FakeSearchClient:
 
 def _tool(query: str) -> ModelResponse:
     return ModelResponse(
-        parts=[ToolCallPart("search_knowledge", {"query": query})]
+        parts=[ToolCallPart("search_documentation", {"query": query})]
     )
 
 
@@ -125,7 +129,7 @@ def _answer(text: str = GOOD_ANSWER, gaps: Sequence[str] = ()) -> ModelResponse:
     return ModelResponse(
         parts=[
             ToolCallPart(
-                "final_result_KnowledgeAnswer",
+                "final_result_DocumentationAnswer",
                 {"kind": "answer", "answer": text, "gaps": list(gaps)},
             )
         ]
@@ -228,7 +232,9 @@ def _artifact_text(task: dict[str, Any]) -> str:
 
 def _artifact_metadata(task: dict[str, Any]) -> dict[str, Any]:
     assert task["artifacts"]
-    return task["artifacts"][0].get("metadata", {}).get("knowledge_agent", {})
+    return task["artifacts"][0].get("metadata", {}).get(
+        "documentation_agent", {}
+    )
 
 
 async def _drain(queue: EventQueue) -> list[Any]:
@@ -262,7 +268,7 @@ async def test_model_decides_to_clarify_without_search() -> None:
     assert task["status"]["message"]["parts"][0]["text"] == (
         CLARIFICATION_QUESTION
     )
-    metadata = task["metadata"]["knowledge_agent"]
+    metadata = task["metadata"]["documentation_agent"]
     assert metadata["phase"] == "awaiting_clarification"
     assert metadata["question"] == "hello"
     assert fake.calls == []
@@ -324,7 +330,7 @@ async def test_second_clarification_fails_the_task() -> None:
 
     result = second["result"]
     assert result["status"]["state"] == "failed"
-    assert result["metadata"]["knowledge_agent"]["error"] == (
+    assert result["metadata"]["documentation_agent"]["error"] == (
         "model_output_invalid"
     )
     assert fake.calls == []
@@ -363,7 +369,7 @@ async def test_answer_with_sources_heading_fails_after_retries() -> None:
     assert task["status"]["message"]["parts"][0]["text"] == (
         AGENT_ERROR_MESSAGES[AgentErrorKind.MODEL_OUTPUT_INVALID]
     )
-    assert task["metadata"]["knowledge_agent"]["error"] == (
+    assert task["metadata"]["documentation_agent"]["error"] == (
         "model_output_invalid"
     )
 
@@ -381,7 +387,7 @@ async def test_answer_with_url_fails_after_retries() -> None:
         ).json()
 
     assert body["result"]["status"]["state"] == "failed"
-    assert body["result"]["metadata"]["knowledge_agent"]["error"] == (
+    assert body["result"]["metadata"]["documentation_agent"]["error"] == (
         "model_output_invalid"
     )
 
@@ -442,7 +448,7 @@ async def test_upstream_error_fails_task_without_answering() -> None:
     assert task["status"]["message"]["parts"][0]["text"] == (
         LCORE_ERROR_MESSAGES[LcoreErrorKind.TIMEOUT]
     )
-    assert task["metadata"]["knowledge_agent"]["error"] == "timeout"
+    assert task["metadata"]["documentation_agent"]["error"] == "timeout"
     assert len(fake.calls) == 1
 
 
@@ -464,7 +470,7 @@ async def test_mcp_authorization_failure_is_reported_to_the_caller() -> None:
     assert task["status"]["message"]["parts"][0]["text"] == (
         LCORE_ERROR_MESSAGES[LcoreErrorKind.AUTH_ERROR]
     )
-    assert task["metadata"]["knowledge_agent"]["error"] == "auth_error"
+    assert task["metadata"]["documentation_agent"]["error"] == "auth_error"
     assert "MCP token refresh failed" not in task["status"]["message"]["parts"][0]["text"]
 
 
@@ -533,34 +539,6 @@ async def test_retrieved_evidence_is_rendered_as_sources() -> None:
     assert "skills" not in metadata
 
 
-async def test_rest_retriever_is_recorded_in_metadata() -> None:
-    evidence = (
-        LcoreEvidence(
-            kind="document",
-            source="okp",
-            document_id="doc-1",
-            title="Route concepts",
-            support="retrieved",
-        ),
-    )
-    fake = FakeSearchClient([_result(status="available", evidence=evidence)])
-    settings = _settings(
-        LCORE_RETRIEVER="rest", LCORE_REST_URL="http://lcore.test:8080"
-    )
-    model = _model(_tool("routes"), _answer())
-
-    async with _client(settings, fake, model) as client:
-        body = (
-            await client.post(
-                "/a2a", json=_payload("How do OpenShift routes work?")
-            )
-        ).json()
-
-    metadata = _artifact_metadata(body["result"])
-    assert metadata["retriever"] == "rest"
-    assert metadata["evidence_status"] == "available"
-
-
 async def test_cited_only_evidence_is_labeled_unverified() -> None:
     evidence = (
         LcoreEvidence(
@@ -603,7 +581,7 @@ async def test_model_configuration_error_fails_task() -> None:
     assert task["status"]["message"]["parts"][0]["text"] == (
         AGENT_ERROR_MESSAGES[AgentErrorKind.MODEL_CONFIG_ERROR]
     )
-    assert task["metadata"]["knowledge_agent"]["error"] == (
+    assert task["metadata"]["documentation_agent"]["error"] == (
         "model_config_error"
     )
 
@@ -622,7 +600,7 @@ async def test_unusable_skills_fail_task(tmp_path) -> None:
 
     task = body["result"]
     assert task["status"]["state"] == "failed"
-    assert task["metadata"]["knowledge_agent"]["error"] == "skills_unavailable"
+    assert task["metadata"]["documentation_agent"]["error"] == "skills_unavailable"
     assert fake.calls == []
 
 
@@ -639,7 +617,7 @@ async def test_model_timeout_fails_task() -> None:
 
     task = body["result"]
     assert task["status"]["state"] == "failed"
-    assert task["metadata"]["knowledge_agent"]["error"] == "model_timeout"
+    assert task["metadata"]["documentation_agent"]["error"] == "model_timeout"
 
 
 async def test_request_limit_fails_task() -> None:
@@ -656,7 +634,7 @@ async def test_request_limit_fails_task() -> None:
 
     task = body["result"]
     assert task["status"]["state"] == "failed"
-    metadata = task["metadata"]["knowledge_agent"]
+    metadata = task["metadata"]["documentation_agent"]
     assert metadata["error"] == "model_limit"
     assert metadata["limits_hit"] == ["model_requests"]
 
@@ -670,7 +648,7 @@ async def test_saturated_capacity_is_rejected() -> None:
     await semaphore.acquire()
     fake = FakeSearchClient([])
     model = _model(_tool("routes"), _answer())
-    executor = KnowledgeSearchExecutor(
+    executor = DocumentationSearchExecutor(
         settings, fake, model=model, semaphore=semaphore
     )
     queue = EventQueue()
@@ -691,7 +669,7 @@ async def test_deadline_fails_when_model_hangs() -> None:
         WORKFLOW_UPSTREAM_TIMEOUT_SECONDS="1",
     )
     fake = FakeSearchClient([])
-    executor = KnowledgeSearchExecutor(
+    executor = DocumentationSearchExecutor(
         settings, fake, model=_model(_sleeps(5))
     )
     queue = EventQueue()
@@ -731,17 +709,26 @@ class TokenCapturingClient(FakeSearchClient):
         super().__init__(results)
         self.tokens: list[str | None] = []
 
-    async def search(self, query: str) -> LcoreResult:
+    async def search(
+        self, query: str, *, task_id: str | None = None
+    ) -> LcoreResult:
         self.tokens.append(current_request_token())
-        return await super().search(query)
+        return await super().search(query, task_id=task_id)
 
 
-def _delegate_settings() -> Settings:
+def _oauth_settings() -> Settings:
     return _settings(
-        MCP_AUTH_MODE="delegate",
-        MCP_AUTH_SERVER_NAME="rh-docs",
-        SSO_INTROSPECTION_CLIENT_ID="introspection-client",
-        SSO_INTROSPECTION_CLIENT_SECRET="introspection-secret",
+        AGENT_ENV="production",
+        AUTH_MODE="oauth",
+        A2A_AUTH_ISSUER="https://issuer.test",
+        A2A_AUTH_AUTHORIZATION_URL="https://issuer.test/authorize",
+        A2A_AUTH_TOKEN_URL="https://issuer.test/token",
+        A2A_AUTH_INTROSPECTION_URL="https://issuer.test/introspect",
+        A2A_AUTH_CLIENT_ID="introspection-client",
+        A2A_AUTH_CLIENT_SECRET="introspection-secret",
+        A2A_AUTH_AUDIENCE="documentation-api",
+        A2A_AUTH_REQUIRED_SCOPES="docs:read",
+        MCP_SERVER_NAME="rh-docs",
     )
 
 
@@ -749,14 +736,15 @@ def _context(authorization: str | None = None) -> RequestContext:
     headers = {} if authorization is None else {"authorization": authorization}
     return RequestContext(
         request=MessageSendParams(message=_message("How do routes work?")),
+        task_id="task-1",
         call_context=ServerCallContext(state={"headers": headers}),
     )
 
 
-async def test_delegate_mode_forwards_the_caller_token_to_the_search() -> None:
+async def test_oauth_mode_forwards_the_caller_token_to_the_search() -> None:
     fake = TokenCapturingClient([_result()])
-    executor = KnowledgeSearchExecutor(
-        _delegate_settings(), fake, model=_model(_tool("routes"), _answer())
+    executor = DocumentationSearchExecutor(
+        _oauth_settings(), fake, model=_model(_tool("routes"), _answer())
     )
     queue = EventQueue()
 
@@ -768,10 +756,10 @@ async def test_delegate_mode_forwards_the_caller_token_to_the_search() -> None:
     assert current_request_token() is None
 
 
-async def test_delegate_mode_rejects_a_task_without_a_token() -> None:
+async def test_oauth_mode_rejects_a_task_without_a_token() -> None:
     fake = TokenCapturingClient([])
-    executor = KnowledgeSearchExecutor(
-        _delegate_settings(), fake, model=_model(_tool("routes"), _answer())
+    executor = DocumentationSearchExecutor(
+        _oauth_settings(), fake, model=_model(_tool("routes"), _answer())
     )
     queue = EventQueue()
 
@@ -786,9 +774,9 @@ async def test_delegate_mode_rejects_a_task_without_a_token() -> None:
     assert fake.tokens == []
 
 
-async def test_service_mode_ignores_the_caller_token() -> None:
+async def test_dev_mode_ignores_the_caller_token() -> None:
     fake = TokenCapturingClient([_result()])
-    executor = KnowledgeSearchExecutor(
+    executor = DocumentationSearchExecutor(
         _settings(), fake, model=_model(_tool("routes"), _answer())
     )
     queue = EventQueue()

@@ -1,76 +1,33 @@
 nameOverride: ""
 fullnameOverride: ""
 
-image:
-  # Default registry for agent, UI, and optional BYOK images. A non-empty
-  # registry selects an external registry; otherwise use internalRegistry.
-  registry: ""
-  # Registry owner/project. Defaults to the Helm release namespace.
-  registryNamespace: ""
-  # In-cluster registry used when registry and the per-image repository are empty.
-  internalRegistry: image-registry.openshift-image-registry.svc:5000
-
 agent:
   image:
-    # Empty uses image.registry/image.registryNamespace/stream, falling back
-    # to the in-cluster registry and release namespace. Set a full repository
-    # (without tag) to override the shared registry settings.
-    repository: ""
-    stream: knowledge-agent-demo
-    tag: latest
-    pullPolicy: Always
+    repository: documentation-agent
+    tag: 0.1.0
+    pullPolicy: IfNotPresent
   port: 8081
-  skillsDir: /app/skills
-  # Upstream LCORE retrieval transport: "a2a" (code default) or "rest".
-  # The demo uses "rest" so answers carry referenced_documents as Sources.
-  retriever: rest
-  # OAuth credential the agent forwards to LCORE for the external MCP source.
-  # Only rendered when lcore.source=external: LCORE relays the header and never
-  # authenticates callers.
-  mcpAuth:
-    # Where the access token comes from.
-    #   delegate: the caller signs in and its own token is forwarded per task,
-    #             so answers are attributed to that user and nothing is stored.
-    #   service:  the deployment holds a refresh token and answers as one
-    #             service identity; use it for headless or curl-only demos.
-    mode: delegate
-    # Service mode only: everything below is unused when mode=delegate.
-    tokenUrl: https://mcp-auth.api.redhat.com/token
-    # OAuth resource and scope for the hosted Documentation MCP.
-    clientId: ""
-    resource: https://docs-mcp.api.redhat.com/mcp
-    # Omitted from the refresh request when empty.
-    scope: ""
-  # Caller token verification is active only when the external source uses
-  # delegated credentials. The secret pair authenticates to SSO introspection.
-  a2aAuth:
-    # OAuth endpoints advertised in the KSA Agent Card, aligned with Google LS.
-    authorizationUrl: https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth
-    tokenUrl: https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token
-    introspectionUrl: https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token/introspect
-    audience: api.graphql
-    requiredScope: api.graphql
-    timeoutSeconds: 10
-  # Set this when the Route host is known so the published Agent Card carries
-  # the external URL. When empty, the card advertises http://0.0.0.0:8081.
+  environment: production
+  authMode: oauth
   publicUrl: ""
-  route:
-    enabled: true
-    host: ""
-    # Must exceed the longest blocking A2A call the route carries.
-    timeout: 240s
-    tls:
-      termination: edge
-      insecureEdgeTerminationPolicy: Redirect
-  resources:
-    requests:
-      cpu: 100m
-      memory: 256Mi
-    limits:
-      cpu: "1"
-      memory: 1Gi
+  mcpServerName: documentation
+  sourceBase:
+    internalUrl: ""
+    publicUrl: ""
+  oauth:
+    issuer: ""
+    authorizationUrl: ""
+    tokenUrl: ""
+    introspectionUrl: ""
+    audience: ""
+    requiredScopes: []
+    allowedScopes: []
+    timeoutSeconds: 10
+    dcr:
+      enabled: false
+      extensionUri: ""
+      registrationEndpoint: ""
   llm:
-    # Required. OpenAI-compatible endpoint and model owned by the agent.
     baseUrl: ""
     model: ""
     timeoutSeconds: 60
@@ -79,13 +36,16 @@ agent:
   workflow:
     maxRounds: 2
     maxMaterialChars: 12000
-    # LCORE runs a bounded tool loop (see lcore.inference), but a query that
-    # takes two retrieval passes still needs well over a minute on the demo
-    # model. Keep the upstream timeout above that and both below the Route
-    # timeout, or blocking calls fail just before LCORE answers.
-    upstreamTimeoutSeconds: 150
-    taskDeadlineSeconds: 210
+    upstreamTimeoutSeconds: 90
+    taskDeadlineSeconds: 180
     maxConcurrentTasks: 4
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
   probes:
     readiness:
       initialDelaySeconds: 5
@@ -96,128 +56,32 @@ agent:
       periodSeconds: 20
       failureThreshold: 3
 
-ui:
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
   enabled: true
-  # Browser sign-in for the external MCP source. The console keeps the tokens
-  # server-side and forwards only the bearer on proxied A2A calls, so the
-  # deployment can attribute every answer to the signed-in user.
-  oidc:
-    # Authorization server the MCP resource trusts; it delegates the sign-in
-    # page to sso.redhat.com.
-    issuer: https://mcp-auth.api.redhat.com
-    authorizationUrl: https://mcp-auth.api.redhat.com/authorize
-    tokenUrl: https://mcp-auth.api.redhat.com/token
-    resource: https://docs-mcp.api.redhat.com/mcp
-    scope: "api.graphql offline_access"
-    # DCR registers this callback for each dynamically created OAuth client.
-    # Set manualCodeEntry=true when only an external Google callback is allowed.
-    redirectUri: ""
-    manualCodeEntry: false
-  dcr:
-    # Stable KSA tenant identifier sent as the provider API's orgId (the Google
-    # order flow that supplies this value is intentionally not used here).
-    orgId: ""
-    apiBaseUrl: https://sso.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1
-    tokenUrl: https://sso.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token
-    clientNamePrefix: knowledge-agent-
-    apiTimeoutSeconds: 30
-  image:
-    repository: ""
-    stream: knowledge-agent-demo-ui
-    tag: latest
-    pullPolicy: Always
-  port: 8080
-  route:
-    enabled: true
-    host: ""
-    # Must exceed the longest blocking A2A call the route carries.
-    timeout: 240s
-    tls:
-      termination: edge
-      insecureEdgeTerminationPolicy: Redirect
-  resources:
-    requests:
-      cpu: 50m
-      memory: 64Mi
-    limits:
-      cpu: 500m
-      memory: 256Mi
+  className: nginx
+  host: documentation-agent.local
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: ""
 
 lcore:
-  enabled: true
-  # Used when enabled=false: base URL of an LCORE deployment you manage.
-  externalUrl: ""
-  # Retrieval source family. Exactly one is active:
-  #   rag      - OKP plus the optional BYOK index served as file_search.
-  #   mcp      - one in-cluster MCP server, addressed by lcore.mcp.url.
-  #   external - the hosted Red Hat documentation MCP, OAuth-protected.
-  # mcp and external need the chart-managed LCORE and agent.retriever=rest,
-  # because only the REST response exposes tool_results as Sources.
-  source: rag
-  mcp:
-    name: in-cluster
-    # Required when source=mcp. The chart renders no credentials for it.
-    url: ""
-  external:
-    serverName: rh-docs
-    url: https://docs-mcp.api.redhat.com/mcp
   image:
     repository: quay.io/lightspeed-core/lightspeed-stack
-    tag: dev-20261126-ab82ea4
+    tag: latest
     pullPolicy: IfNotPresent
   port: 8080
-  # URL published in the LCORE Agent Card. Empty means the in-cluster Service.
-  serviceBaseUrl: ""
   inference:
-    defaultModel: rits/zai-org/glm-5-3
-    # Empty means "allow only defaultModel".
-    allowedModels: []
-    # Environment variables the LCORE container reads for the provider.
-    apiKeyEnv: OPENAI_API_KEY
-    baseUrlEnv: OPENAI_BASE_URL
-    # LCORE runs its own tool loop and a chatty model can keep asking
-    # file_search for the same question, so one /v1/query outlives the agent's
-    # upstream timeout. These cap model requests and successful tool calls per
-    # query; LCORE answers with whatever it retrieved when a cap is reached.
-    maxInferIters: 5
+    defaultModel: ""
+    maxInferIterations: 5
     maxToolCalls: 3
-  rag:
-    sources:
-      - okp
-    maxChunks: 5
-    # LCORE applies one search mode to the shared file_search tool. Semantic is
-    # what this demo's RHOKP index answers, and it is the only mode the BYOK
-    # FAISS store supports.
-    searchMode: semantic
-    offline: true
-    # A second, non-Red-Hat corpus served from a static FAISS index. The index
-    # and its embedding model live in a derived LCORE image (demo/lcore-rag), so
-    # nothing is ingested or downloaded at runtime. When enabled, the store is
-    # appended to rag.retrieval.tool.sources next to OKP, so one file_search
-    # covers both and Sources name the store that answered.
-    byok:
-      enabled: false
-      # Must match the name the index was generated with. When enabled it is
-      # also the entry appended to rag.retrieval.tool.sources.
-      ragId: aurora-docs
-      # Reported by the generator next to the database; it must match the ids
-      # baked into demo/lcore-rag/faiss_store.db.
-      vectorDbId: vs_644cd408-0572-49d4-84bc-c61a67a14f10
-      # Local path of the baked sentence-transformers model inside the image.
-      embeddingModel: /app-root/embeddings/all-mpnet-base-v2
-      embeddingDimension: 768
-      # Writable runtime copy; the image keeps the original read-only at
-      # /app-root/lcore-rag/faiss_store.db.
-      dbPath: /tmp/lcore-rag/faiss_store.db
-      image:
-        # Empty uses the shared image registry/namespace and this stream name.
-        repository: ""
-        stream: knowledge-agent-lcore-rag
-        tag: latest
-        pullPolicy: Always
-  agentCard:
-    name: Lightspeed Assistant
-    description: Answers questions using Red Hat knowledge sources.
+  mcpServers:
+    - name: documentation
+      url: http://mcp.example.invalid/mcp
   resources:
     requests:
       cpu: 250m
@@ -225,51 +89,26 @@ lcore:
     limits:
       cpu: "2"
       memory: 2Gi
-
-rhokp:
-  # Base URL LCORE uses to reach RHOKP. LCORE also builds the document URLs in
-  # its citations from this value, so point it at whatever LCORE can reach.
-  internalUrl: "http://rhokp.rhokp.svc.cluster.local:8080"
-  # Public base for the same documents, normally RHOKP's Route, e.g.
-  # https://rhokp-rhokp.apps.<cluster-domain>. When set, the agent rewrites
-  # Source URLs that start with internalUrl so callers can open them. Empty
-  # leaves LCORE's URLs untouched. Only the two strings are compared: the agent
-  # never resolves or discovers the Route itself.
-  publicUrl: ""
+  probes:
+    readiness:
+      initialDelaySeconds: 20
+      periodSeconds: 5
+      failureThreshold: 30
+    liveness:
+      initialDelaySeconds: 120
+      periodSeconds: 15
+      failureThreshold: 3
 
 secrets:
-  # Name of an existing Secret. The chart never renders secret material.
-  existingSecret: ""
+  existingSecret: documentation-agent-secrets
   keys:
     agentApiKey: AGENT_LLM_API_KEY
-    lcoreApiKey: OPENAI_API_KEY
-    lcoreBaseUrl: OPENAI_BASE_URL
-    # Refresh token for the external MCP source; unused by the other sources.
-    mcpRefreshToken: MCP_AUTH_REFRESH_TOKEN
-    # DCR provider API credentials are available only to the UI server.
-    dcrProviderApiClientId: DCR_PROVIDER_API_CLIENT_ID
-    dcrProviderApiClientSecret: DCR_PROVIDER_API_CLIENT_SECRET
-    # SSO token-introspection credentials used only by the agent.
-    ssoIntrospectionClientId: SSO_INTROSPECTION_CLIENT_ID
-    ssoIntrospectionClientSecret: SSO_INTROSPECTION_CLIENT_SECRET
+    oauthClientId: A2A_AUTH_CLIENT_ID
+    oauthClientSecret: A2A_AUTH_CLIENT_SECRET
+    lcoreModelApiKey: LCORE_MODEL_API_KEY
+    lcoreModelBaseUrl: LCORE_MODEL_BASE_URL
 
 networkPolicy:
-  enabled: true
-  # Namespace that hosts the OpenShift ingress router.
-  ingressNamespaceSelector:
-    network.openshift.io/policy-group: ingress
-  # RHOKP namespace for LCORE egress. Only used when lcore.enabled is true.
-  rhokpNamespace: rhokp
-  # Some clusters re-originate DNS queries leaving an egress-isolated pod, so
-  # port-53 rules never match and only an unrestricted egress rule works. Set
-  # this to true on such clusters; the console then keeps working but its
-  # egress is no longer scoped to the agent. Delegated external-MCP sign-in
-  # also needs externalEgress below for the DCR API and OAuth endpoints.
-  uiAllowAnyEgress: false
-  externalEgress:
-    # The model provider, RHOKP, external MCP, and delegated OAuth endpoints
-    # are reachable through this policy. For delegated auth, the UI uses the
-    # same allowlist for DCR and the authorization server. Empty cidrs allow
-    # every egress destination on every port; list CIDRs to narrow it.
-    enabled: true
-    cidrs: []
+  enabled: false
+  ingressNamespaceSelector: {}
+  externalEgressCidrs: []

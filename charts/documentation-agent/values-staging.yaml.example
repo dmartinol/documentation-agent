@@ -1,44 +1,30 @@
-# Staging overrides for the hosted Documentation MCP and KSA caller OAuth.
-# The stage MCP's protected-resource metadata currently advertises production
-# auth; caller login follows the Google LS Agent's direct SSO endpoints.
 agent:
-  mcpAuth:
-    tokenUrl: https://mcp-auth.stage.api.redhat.com/token
-    resource: https://docs-mcp.stage.api.redhat.com/mcp
-  a2aAuth:
+  environment: staging
+  authMode: oauth
+  publicUrl: https://documentation-agent.stage.example.com
+  mcpServerName: docs-mcp
+  oauth:
+    issuer: https://sso.stage.redhat.com/auth/realms/redhat-external
     authorizationUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth
     tokenUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token
     introspectionUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token/introspect
     audience: api.graphql
-    requiredScope: api.graphql
-    timeoutSeconds: 10
+    requiredScopes:
+      - api.graphql
+    allowedScopes:
+      - api.graphql
+    dcr:
+      enabled: true
+      extensionUri: urn:documentation-agent:dynamic-client-registration
+      registrationEndpoint: https://sso.stage.redhat.com/auth/realms/redhat-external/clients-registrations/openid-connect
 
-ui:
-  oidc:
-    issuer: https://sso.stage.redhat.com/auth/realms/redhat-external
-    authorizationUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth
-    tokenUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token
-    resource: https://docs-mcp.stage.api.redhat.com/mcp
-    # The provider accepts this Google-hosted callback. The user pastes its
-    # returned URL into the console, which validates state and exchanges the code.
-    redirectUri: https://vertexaisearch.cloud.google.com/oauth-redirect
-    manualCodeEntry: true
-  dcr:
-    # Stable synthetic KSA tenant identifier (UUID syntax) while this demo is
-    # not tied to a Marketplace order.
-    orgId: ccb19937-d913-4968-a603-c289cf8e8ff2
-    apiBaseUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1
-    tokenUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token
-    clientNamePrefix: knowledge-agent-
-    apiTimeoutSeconds: 30
-
-secrets:
-  keys:
-    dcrProviderApiClientId: DCR_PROVIDER_API_CLIENT_ID
-    dcrProviderApiClientSecret: DCR_PROVIDER_API_CLIENT_SECRET
-    ssoIntrospectionClientId: SSO_INTROSPECTION_CLIENT_ID
-    ssoIntrospectionClientSecret: SSO_INTROSPECTION_CLIENT_SECRET
+ingress:
+  host: documentation-agent.stage.example.com
+  tls:
+    enabled: true
+    secretName: documentation-agent-tls
 
 lcore:
-  external:
-    url: https://docs-mcp.stage.api.redhat.com/mcp
+  mcpServers:
+    - name: docs-mcp
+      url: https://docs-mcp.stage.api.redhat.com/mcp

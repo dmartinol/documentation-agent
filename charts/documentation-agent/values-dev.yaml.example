@@ -1,0 +1,12 @@
+agent:
+  environment: dev
+  authMode: none
+  publicUrl: http://127.0.0.1:8081
+
+ingress:
+  enabled: false
+
+lcore:
+  mcpServers:
+    - name: documentation
+      url: http://127.0.0.1:3333/mcp

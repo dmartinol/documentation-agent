@@ -1,16 +1,15 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "knowledge-agent.agent.name" . }}
+  name: {{ include "documentation-agent.fullname" . }}
   labels:
-    {{- include "knowledge-agent.labels" . | nindent 4 }}
-    app.kubernetes.io/component: agent
+    {{- include "documentation-agent.labels" . | nindent 4 }}
 spec:
-  type: ClusterIP
+  type: {{ .Values.service.type }}
   selector:
-    {{- include "knowledge-agent.agent.selectorLabels" . | nindent 4 }}
+    {{- include "documentation-agent.selectorLabels" . | nindent 4 }}
   ports:
     - name: http
-      port: {{ .Values.agent.port }}
+      port: {{ .Values.service.port }}
       targetPort: http
       protocol: TCP

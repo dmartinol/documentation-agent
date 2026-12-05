@@ -12,11 +12,11 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
-from knowledge_agent.lcore_client import LcoreError, LcoreEvidence, LcoreResult
+from documentation_agent.lcore_client import LcoreError, LcoreEvidence, LcoreResult
 
 logger = logging.getLogger(__name__)
 
-WORKFLOW_METADATA_KEY = "knowledge_agent"
+WORKFLOW_METADATA_KEY = "documentation_agent"
 CLARIFICATION_PHASE = "awaiting_clarification"
 EMPTY_REQUEST_MESSAGE = "I need a concrete question to search for."
 
@@ -28,7 +28,9 @@ ReferenceKey = tuple[str | None, ...]
 class SearchClient(Protocol):
     """Minimal upstream surface the loop depends on."""
 
-    async def search(self, query: str) -> LcoreResult: ...
+    async def search(
+        self, query: str, *, task_id: str | None = None
+    ) -> LcoreResult: ...
 
 
 class ClosableSearchClient(SearchClient, Protocol):
@@ -65,6 +67,7 @@ class SearchState:
 
     client: SearchClient
     max_searches: int
+    task_id: str | None = None
     searches: int = 0
     results: list[LcoreResult] = field(default_factory=list)
     failure: LcoreError | None = None
@@ -101,7 +104,7 @@ def to_reference(evidence: LcoreEvidence) -> SearchReference:
     )
 
 
-async def search_knowledge(
+async def search_documentation(
     state: SearchState, query: str
 ) -> SearchObservation:
     """Run one bounded LCORE search and normalize the observation."""
@@ -117,7 +120,7 @@ async def search_knowledge(
 
     state.searches = index
     try:
-        result = await state.client.search(query)
+        result = await state.client.search(query, task_id=state.task_id)
     except LcoreError as exc:
         state.failure = exc
         logger.warning(

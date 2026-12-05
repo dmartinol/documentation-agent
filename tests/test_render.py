@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from knowledge_agent.lcore_client import LcoreEvidence, LcoreResult
-from knowledge_agent.loop import SearchState
-from knowledge_agent.reasoning import KnowledgeAnswer
-from knowledge_agent.render import (
+from documentation_agent.lcore_client import LcoreEvidence, LcoreResult
+from documentation_agent.loop import SearchState
+from documentation_agent.reasoning import DocumentationAnswer
+from documentation_agent.render import (
     SEARCH_LIMIT_GAP,
     UNVERIFIED_LIMITATION,
     SourceBases,
@@ -49,7 +49,9 @@ def _document(
 
 def test_answer_is_rendered_with_gaps_and_sources_in_order() -> None:
     state = _state(_result(_document("doc-1", title="Route concepts")))
-    answer = KnowledgeAnswer(answer="Routes expose services.", gaps=["No install steps."])
+    answer = DocumentationAnswer(
+        answer="Routes expose services.", gaps=["No install steps."]
+    )
 
     rendered = render_answer(
         answer, state, requests=3, tokens=120, retriever="a2a"
@@ -82,7 +84,7 @@ def test_search_limit_adds_a_gap_and_limit_metadata() -> None:
     state = _state(_result(_document("doc-1")), max_searches=1)
 
     rendered = render_answer(
-        KnowledgeAnswer(answer="Answer."),
+        DocumentationAnswer(answer="Answer."),
         state,
         requests=2,
         tokens=10,
@@ -99,7 +101,7 @@ def test_no_retrieved_references_are_labeled_unverified() -> None:
     state = _state(_result(_document("doc-1", support="cited")))
 
     rendered = render_answer(
-        KnowledgeAnswer(answer="Answer."),
+        DocumentationAnswer(answer="Answer."),
         state,
         requests=2,
         tokens=10,
@@ -121,18 +123,18 @@ def test_references_are_deduplicated_across_searches() -> None:
     )
 
     rendered = render_answer(
-        KnowledgeAnswer(answer="Answer."),
+        DocumentationAnswer(answer="Answer."),
         state,
         requests=4,
         tokens=20,
-        retriever="rest",
+        retriever="a2a",
     )
 
     entries = cast(list[dict[str, Any]], rendered.metadata["evidence"])
     document_ids = [entry["document_id"] for entry in entries]
     assert document_ids == ["doc-1", "doc-2"]
     assert entries[1]["search"] == 2
-    assert rendered.metadata["retriever"] == "rest"
+    assert rendered.metadata["retriever"] == "a2a"
 
 
 def test_clean_text_strips_markers_and_answer_labels() -> None:
@@ -167,11 +169,11 @@ def test_source_urls_are_rebased_to_the_public_base() -> None:
     )
 
     rendered = render_answer(
-        KnowledgeAnswer(answer="Answer."),
+        DocumentationAnswer(answer="Answer."),
         state,
         requests=2,
         tokens=10,
-        retriever="rest",
+        retriever="a2a",
         source_base_internal=INTERNAL,
         source_base_public=PUBLIC,
     )
@@ -203,11 +205,11 @@ def test_urls_outside_the_internal_base_are_untouched() -> None:
     )
 
     rendered = render_answer(
-        KnowledgeAnswer(answer="Answer."),
+        DocumentationAnswer(answer="Answer."),
         state,
         requests=2,
         tokens=10,
-        retriever="rest",
+        retriever="a2a",
         source_base_internal=INTERNAL,
         source_base_public=PUBLIC,
     )
@@ -221,11 +223,11 @@ def test_without_a_public_base_sources_keep_the_upstream_url() -> None:
     state = _state(_result(_internal_document("doc-1", "/en/doc")))
 
     rendered = render_answer(
-        KnowledgeAnswer(answer="Answer."),
+        DocumentationAnswer(answer="Answer."),
         state,
         requests=2,
         tokens=10,
-        retriever="rest",
+        retriever="a2a",
         source_base_internal=INTERNAL,
     )
 

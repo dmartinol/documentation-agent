@@ -1,4 +1,4 @@
-"""A2A executor for the agent-owned knowledge search loop."""
+"""A2A executor for the agent-owned documentation loop."""
 
 from __future__ import annotations
 
@@ -13,9 +13,9 @@ from a2a.server.tasks import TaskUpdater
 from a2a.types import Message, Part, TaskState, TextPart
 from pydantic_ai.models import Model
 
-from knowledge_agent.config import Settings
-from knowledge_agent.lcore_client import LcoreErrorKind
-from knowledge_agent.loop import (
+from documentation_agent.config import Settings
+from documentation_agent.lcore_client import LcoreErrorKind
+from documentation_agent.loop import (
     EMPTY_REQUEST_MESSAGE,
     WORKFLOW_METADATA_KEY,
     SearchClient,
@@ -24,44 +24,45 @@ from knowledge_agent.loop import (
     compose_prompt,
     read_clarification_question,
 )
-from knowledge_agent.mcp_auth import (
+from documentation_agent.mcp_auth import (
+    TaskToken,
     bearer_token,
     reset_request_token,
     set_request_token,
 )
-from knowledge_agent.reasoning import (
+from documentation_agent.reasoning import (
     AgentError,
     AgentErrorKind,
     ClarificationRequest,
     run_reasoning,
 )
-from knowledge_agent.render import render_answer
-from knowledge_agent.skills import SkillBundle, SkillError, load_skills
+from documentation_agent.render import render_answer
+from documentation_agent.skills import SkillBundle, SkillError, load_skills
 
 logger = logging.getLogger(__name__)
 
 LCORE_ERROR_MESSAGES = {
     LcoreErrorKind.CARD_UNAVAILABLE: (
-        "The upstream knowledge service could not be reached."
+        "The upstream retrieval service could not be reached."
     ),
     LcoreErrorKind.PROTOCOL_UNSUPPORTED: (
-        "The upstream knowledge service uses an unsupported A2A protocol."
+        "The upstream retrieval service uses an unsupported A2A protocol."
     ),
-    LcoreErrorKind.TIMEOUT: "The upstream knowledge service timed out.",
+    LcoreErrorKind.TIMEOUT: "The upstream retrieval service timed out.",
     LcoreErrorKind.HTTP_ERROR: (
-        "The upstream knowledge service request failed."
+        "The upstream retrieval service request failed."
     ),
     LcoreErrorKind.JSONRPC_ERROR: (
-        "The upstream knowledge service returned an error response."
+        "The upstream retrieval service returned an error response."
     ),
     LcoreErrorKind.TASK_NOT_COMPLETED: (
-        "The upstream knowledge service did not complete the search."
+        "The upstream retrieval service did not complete the search."
     ),
     LcoreErrorKind.INVALID_RESPONSE: (
-        "The upstream knowledge service returned an unusable response."
+        "The upstream retrieval service returned an unusable response."
     ),
     LcoreErrorKind.AUTH_ERROR: (
-        "The upstream knowledge service could not authorize its source. "
+        "The upstream retrieval service could not authorize its source. "
         "Check the MCP credential configured for this deployment."
     ),
 }
@@ -76,12 +77,12 @@ AGENT_ERROR_MESSAGES = {
         "The reasoning model did not produce a usable answer."
     ),
 }
-GENERIC_ERROR_MESSAGE = "The knowledge search workflow failed."
+GENERIC_ERROR_MESSAGE = "The documentation workflow failed."
 CAPACITY_MESSAGE = "The agent is at capacity; please retry later."
 DEADLINE_MESSAGE = "The workflow deadline was reached before an answer was ready."
 MISSING_CALLER_TOKEN_MESSAGE = (
-    "This deployment retrieves with your own Red Hat sign-in, and the request "
-    "carried no access token. Sign in again and repeat the question."
+    "This deployment retrieves with your own sign-in, and the request carried "
+    "no access token. Sign in again and repeat the question."
 )
 
 
@@ -96,8 +97,8 @@ def _request_headers(context: RequestContext) -> Mapping[str, str]:
     return {str(name): str(value) for name, value in headers.items()}
 
 
-class KnowledgeSearchExecutor(AgentExecutor):
-    """Run one bounded agent-owned reasoning loop per A2A task."""
+class DocumentationSearchExecutor(AgentExecutor):
+    """Run one bounded agent-owned documentation loop per A2A task."""
 
     def __init__(
         self,
@@ -166,11 +167,19 @@ class KnowledgeSearchExecutor(AgentExecutor):
         limits = self._settings.workflow
         state = SearchState(
             client=self._client,
+            task_id=context.task_id,
             max_searches=limits.max_rounds,
             clarification_used=clarification_used,
         )
-        token_binding: Token[str | None] | None = None
-        if self._settings.mcp_auth.requires_caller_token:
+        token_binding: Token[TaskToken | None] | None = None
+        if self._settings.oauth_required:
+            if not context.task_id:
+                await self._fail(
+                    updater,
+                    MISSING_CALLER_TOKEN_MESSAGE,
+                    "mcp_task_unbound",
+                )
+                return
             caller_token = bearer_token(_request_headers(context))
             if caller_token is None:
                 logger.info(
@@ -182,7 +191,7 @@ class KnowledgeSearchExecutor(AgentExecutor):
                     "mcp_token_missing",
                 )
                 return
-            token_binding = set_request_token(caller_token)
+            token_binding = set_request_token(context.task_id, caller_token)
         acquired = False
         try:
             instructions = await self._instructions()
@@ -271,17 +280,16 @@ class KnowledgeSearchExecutor(AgentExecutor):
             source_base_public=self._settings.source_base_public,
         )
         logger.info(
-            "Knowledge search finished: model=%s retriever=%s searches=%d "
+            "Documentation search finished: model=%s searches=%d "
             "evidence_status=%s requests=%d",
             self._settings.llm.model,
-            self._settings.retriever.value,
             state.searches,
             rendered.metadata["evidence_status"],
             outcome.requests,
         )
         await updater.add_artifact(
             parts=[Part(root=TextPart(text=rendered.text))],
-            name="knowledge-search-answer",
+            name="documentation-answer",
             metadata={WORKFLOW_METADATA_KEY: rendered.metadata},
             last_chunk=True,
         )
@@ -314,7 +322,7 @@ class KnowledgeSearchExecutor(AgentExecutor):
     ) -> None:
         await updater.add_artifact(
             parts=[Part(root=TextPart(text=text))],
-            name="knowledge-search-answer",
+            name="documentation-answer",
             last_chunk=True,
         )
         await updater.complete()

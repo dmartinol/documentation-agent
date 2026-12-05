@@ -1,4 +1,4 @@
-# Build context is the repository root; see demo/README.md for Quay build/push.
+# Build context is the repository root.
 # The skills tree is baked in, so AGENT_SKILLS_DIR never depends on a mount.
 FROM python:3.12.7-slim AS builder
 

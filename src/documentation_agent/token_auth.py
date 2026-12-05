@@ -1,4 +1,4 @@
-"""Validate delegated A2A bearer tokens through Red Hat SSO introspection."""
+"""Validate delegated A2A bearer tokens through OAuth introspection."""
 
 from __future__ import annotations
 
@@ -6,15 +6,19 @@ from typing import Any, Protocol
 
 import httpx
 
-from knowledge_agent.config import A2ACallerAuthSettings
+from documentation_agent.config import A2ACallerAuthSettings
 
 
 class InvalidAccessToken(Exception):
-    """The bearer token is missing, inactive, or not meant for this source."""
+    """The token is missing, inactive, or has the wrong issuer or audience."""
 
 
 class InsufficientTokenScope(Exception):
-    """The active token does not carry the required Documentation MCP scope."""
+    """The active token lacks a required scope."""
+
+
+class DisallowedTokenScope(Exception):
+    """The active token carries a scope outside the configured allowlist."""
 
 
 class IntrospectionUnavailable(Exception):
@@ -27,8 +31,8 @@ class TokenValidator(Protocol):
     async def validate(self, token: str) -> None: ...
 
 
-class SSOIntrospector:
-    """Call the SSO introspection endpoint and enforce MCP audience and scope."""
+class OAuthIntrospector:
+    """Call introspection and enforce issuer, audience, and scope policy."""
 
     def __init__(
         self,
@@ -43,7 +47,6 @@ class SSOIntrospector:
         )
 
     async def validate(self, token: str) -> None:
-        """Reject inactive tokens and active tokens lacking MCP authorization."""
         try:
             response = await self._http.post(
                 self._settings.introspection_url,
@@ -66,14 +69,21 @@ class SSOIntrospector:
             raise IntrospectionUnavailable
         if claims.get("active") is not True:
             raise InvalidAccessToken
+        if claims.get("iss") != self._settings.issuer:
+            raise InvalidAccessToken
 
         audiences = _string_values(claims.get("aud"))
         if self._settings.audience not in audiences:
             raise InvalidAccessToken
 
-        scopes = _scope_values(claims.get("scope"))
-        if self._settings.required_scope not in scopes:
+        scopes = _string_values(claims.get("scope"))
+        missing = set(self._settings.required_scopes) - scopes
+        if missing:
             raise InsufficientTokenScope
+        if self._settings.allowed_scopes and not scopes.issubset(
+            set(self._settings.allowed_scopes)
+        ):
+            raise DisallowedTokenScope
 
     async def aclose(self) -> None:
         """Close the HTTP client when this instance created it."""
@@ -82,14 +92,6 @@ class SSOIntrospector:
 
 
 def _string_values(value: object) -> set[str]:
-    if isinstance(value, str):
-        return {item for item in value.split() if item}
-    if isinstance(value, list):
-        return {item for item in value if isinstance(item, str) and item}
-    return set()
-
-
-def _scope_values(value: object) -> set[str]:
     if isinstance(value, str):
         return {item for item in value.split() if item}
     if isinstance(value, list):

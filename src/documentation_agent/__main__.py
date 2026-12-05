@@ -1,4 +1,4 @@
-"""Local entry point: ``uv run knowledge-agent``."""
+"""Local entry point: ``uv run documentation-agent``."""
 
 from __future__ import annotations
 
@@ -10,17 +10,17 @@ import sys
 import pydantic_ai
 import uvicorn
 
-from knowledge_agent.config import ConfigError, Settings
-from knowledge_agent.server import create_app
-from knowledge_agent.skills import SkillBundle, SkillError, load_skills
+from documentation_agent.config import ConfigError, Settings
+from documentation_agent.server import create_app
+from documentation_agent.skills import SkillBundle, SkillError, load_skills
 
-logger = logging.getLogger("knowledge_agent")
+logger = logging.getLogger("documentation_agent")
 
 
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="knowledge-agent",
-        description="Run the Knowledge Search A2A agent locally.",
+        prog="documentation-agent",
+        description="Run the Documentation Agent A2A service locally.",
     )
     parser.add_argument(
         "--host",
@@ -38,14 +38,15 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def _log_startup(settings: Settings, skills: SkillBundle) -> None:
     logger.info(
-        "Knowledge agent starting: model=%s provider=%s public_url=%s "
-        "retriever=%s lcore_card=%s lcore_rest=%s",
+        "Documentation agent starting: model=%s provider=%s public_url=%s "
+        "environment=%s auth_mode=%s retriever=%s lcore_card=%s",
         settings.llm.model,
         settings.llm.base_url,
         settings.public_url,
+        settings.environment.value,
+        settings.auth_mode.value,
         settings.retriever.value,
         settings.lcore_agent_card_url,
-        settings.lcore_rest_url,
     )
     logger.info(
         "Source URLs: rewrite=%s internal=%s public=%s",

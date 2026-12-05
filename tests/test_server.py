@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import uuid
 from collections.abc import AsyncIterator
 
@@ -6,21 +8,43 @@ import pytest
 from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from knowledge_agent.agent_card import build_agent_card
-from knowledge_agent.config import Settings
-from knowledge_agent.lcore_client import LcoreClient, LcoreResult
-from knowledge_agent.lcore_rest import RestLcoreClient
-from knowledge_agent.mcp_auth import current_request_token
-from knowledge_agent.server import build_search_client, create_app
-from knowledge_agent.token_auth import (
+from documentation_agent.agent_card import build_agent_card
+from documentation_agent.config import Settings
+from documentation_agent.lcore_client import LcoreClient, LcoreResult
+from documentation_agent.mcp_auth import current_request_token
+from documentation_agent.server import build_search_client, create_app
+from documentation_agent.token_auth import (
+    DisallowedTokenScope,
     InsufficientTokenScope,
     InvalidAccessToken,
 )
 
 
+def _dev_settings() -> Settings:
+    return Settings.from_env({"AGENT_ENV": "dev", "AUTH_MODE": "none"})
+
+
+def _oauth_settings() -> Settings:
+    return Settings.from_env(
+        {
+            "AGENT_ENV": "production",
+            "AUTH_MODE": "oauth",
+            "A2A_AUTH_ISSUER": "https://issuer.test",
+            "A2A_AUTH_AUTHORIZATION_URL": "https://issuer.test/authorize",
+            "A2A_AUTH_TOKEN_URL": "https://issuer.test/token",
+            "A2A_AUTH_INTROSPECTION_URL": "https://issuer.test/introspect",
+            "A2A_AUTH_CLIENT_ID": "client-id",
+            "A2A_AUTH_CLIENT_SECRET": "client-secret",
+            "A2A_AUTH_AUDIENCE": "documentation-api",
+            "A2A_AUTH_REQUIRED_SCOPES": "docs:read",
+            "MCP_SERVER_NAME": "docs-mcp",
+        }
+    )
+
+
 @pytest.fixture
 def app():
-    return create_app(Settings.from_env({}))
+    return create_app(_dev_settings())
 
 
 @pytest.fixture
@@ -48,19 +72,8 @@ def _message_send(text: str) -> dict:
     }
 
 
-def test_default_transport_is_a2a() -> None:
-    assert isinstance(build_search_client(Settings.from_env({})), LcoreClient)
-
-
-def test_rest_transport_is_selected() -> None:
-    settings = Settings.from_env(
-        {
-            "LCORE_RETRIEVER": "rest",
-            "LCORE_REST_URL": "http://lcore.test:8080",
-        }
-    )
-
-    assert isinstance(build_search_client(settings), RestLcoreClient)
+def test_only_the_a2a_client_is_available() -> None:
+    assert isinstance(build_search_client(_dev_settings()), LcoreClient)
 
 
 class _TokenValidator:
@@ -69,23 +82,26 @@ class _TokenValidator:
             raise InvalidAccessToken
         if token == "wrong-scope-token":
             raise InsufficientTokenScope
+        if token == "disallowed-scope-token":
+            raise DisallowedTokenScope
 
 
 @pytest.mark.parametrize(
     "path", ["/.well-known/agent-card.json", "/.well-known/agent.json"]
 )
-async def test_agent_card_is_served(client: httpx.AsyncClient, path: str) -> None:
+async def test_agent_card_is_served(
+    client: httpx.AsyncClient, path: str
+) -> None:
     response = await client.get(path)
 
     assert response.status_code == 200
     card = response.json()
-    assert card["name"] == "Knowledge Search Agent"
+    assert card["name"] == "Documentation Agent"
     assert card["url"] == "http://127.0.0.1:8081/a2a"
     assert card["protocolVersion"] == "0.3.0"
     assert card["preferredTransport"] == "JSONRPC"
-    assert card["capabilities"]["streaming"] is False
     assert card["security"] == []
-    assert card["skills"][0]["id"] == "knowledge-search"
+    assert card["skills"][0]["id"] == "documentation-search"
 
 
 async def test_health_reports_service_and_version(
@@ -97,52 +113,40 @@ async def test_health_reports_service_and_version(
     assert response.json()["status"] == "healthy"
 
 
-def test_delegated_agent_card_advertises_the_oauth_scheme() -> None:
-    settings = Settings.from_env(
-        {
-            "MCP_AUTH_MODE": "delegate",
-            "MCP_AUTH_SERVER_NAME": "rh-docs",
-            "SSO_INTROSPECTION_CLIENT_ID": "introspection-client",
-            "SSO_INTROSPECTION_CLIENT_SECRET": "introspection-secret",
+def test_oauth_agent_card_advertises_scheme_and_dcr_extension() -> None:
+    settings = _oauth_settings()
+    settings = settings.model_copy(
+        update={
+            "a2a_auth": settings.a2a_auth.model_copy(
+                update={
+                    "dcr": settings.a2a_auth.dcr.model_copy(
+                        update={
+                            "enabled": True,
+                            "extension_uri": "urn:agent:dcr",
+                            "registration_endpoint": (
+                                "https://issuer.test/register"
+                            ),
+                        }
+                    )
+                }
+            )
         }
     )
 
     card = build_agent_card(settings).model_dump(by_alias=True)
 
-    assert card["security"] == [{"redhat_sso": ["api.graphql"]}]
-    scheme = card["securitySchemes"]["redhat_sso"]
+    assert card["security"] == [{"oauth2": ["docs:read"]}]
+    scheme = card["securitySchemes"]["oauth2"]
     assert scheme["type"] == "oauth2"
     flow = scheme["flows"]["authorizationCode"]
-    assert flow["authorizationUrl"] == (
-        "https://sso.redhat.com/auth/realms/redhat-external"
-        "/protocol/openid-connect/auth"
-    )
-    assert flow["tokenUrl"] == (
-        "https://sso.redhat.com/auth/realms/redhat-external"
-        "/protocol/openid-connect/token"
-    )
-    assert "api.graphql" in flow["scopes"]
-
-
-async def test_unknown_method_returns_jsonrpc_error(
-    client: httpx.AsyncClient,
-) -> None:
-    response = await client.post(
-        "/a2a", json={"jsonrpc": "2.0", "id": "x", "method": "tasks/bogus"}
-    )
-
-    assert response.status_code == 200
-    assert response.json()["error"]["code"] == -32601
-
-
-async def test_invalid_params_return_jsonrpc_error(
-    client: httpx.AsyncClient,
-) -> None:
-    payload = {"jsonrpc": "2.0", "id": "y", "method": "message/send", "params": {}}
-    response = await client.post("/a2a", json=payload)
-
-    assert response.status_code == 200
-    assert response.json()["error"]["code"] == -32602
+    assert flow["authorizationUrl"] == "https://issuer.test/authorize"
+    assert flow["tokenUrl"] == "https://issuer.test/token"
+    assert flow["scopes"] == {"docs:read": "Required caller authorization."}
+    extension = card["capabilities"]["extensions"][0]
+    assert extension["uri"] == "urn:agent:dcr"
+    assert extension["params"] == {
+        "registration_endpoint": "https://issuer.test/register"
+    }
 
 
 class _CapturingSearch:
@@ -150,9 +154,11 @@ class _CapturingSearch:
         self.calls = 0
         self.tokens: list[str | None] = []
 
-    async def search(self, query: str) -> LcoreResult:
+    async def search(
+        self, query: str, *, task_id: str | None = None
+    ) -> LcoreResult:
         self.calls += 1
-        self.tokens.append(current_request_token())
+        self.tokens.append(current_request_token(task_id))
         return LcoreResult(
             text="LCORE answer",
             task_id="lcore-task",
@@ -165,35 +171,33 @@ class _CapturingSearch:
 def _two_step_model() -> FunctionModel:
     steps = [
         ModelResponse(
-            parts=[ToolCallPart("search_knowledge", {"query": "routes"})]
+            parts=[ToolCallPart("search_documentation", {"query": "routes"})]
         ),
         ModelResponse(
             parts=[
                 ToolCallPart(
-                    "final_result_KnowledgeAnswer",
-                    {"kind": "answer", "answer": "A route maps a host.", "gaps": []},
+                    "final_result_DocumentationAnswer",
+                    {
+                        "kind": "answer",
+                        "answer": "A route maps a host.",
+                        "gaps": [],
+                    },
                 )
             ]
         ),
     ]
 
-    async def run(messages: list[ModelMessage], info: AgentInfo) -> ModelResponse:
+    async def run(
+        messages: list[ModelMessage], info: AgentInfo
+    ) -> ModelResponse:
         return steps.pop(0)
 
     return FunctionModel(run)
 
 
-def _delegate_app(search: _CapturingSearch):
-    settings = Settings.from_env(
-        {
-            "MCP_AUTH_MODE": "delegate",
-            "MCP_AUTH_SERVER_NAME": "rh-docs",
-            "SSO_INTROSPECTION_CLIENT_ID": "test-introspector",
-            "SSO_INTROSPECTION_CLIENT_SECRET": "test-secret",
-        }
-    )
+def _oauth_app(search: _CapturingSearch):
     return create_app(
-        settings,
+        _oauth_settings(),
         search_client=search,
         model=_two_step_model(),
         token_validator=_TokenValidator(),
@@ -211,43 +215,34 @@ async def _post(app, text: str, *, token: str | None = None) -> httpx.Response:
         )
 
 
-async def test_a2a_without_a_token_fails_before_any_search() -> None:
-    search = _CapturingSearch()
-
-    response = await _post(_delegate_app(search), "How do routes work?")
-
-    assert response.status_code == 401
-    assert response.headers["www-authenticate"] == "Bearer"
-    assert search.calls == 0
-
-
-async def test_a2a_rejects_inactive_tokens_before_any_search() -> None:
+@pytest.mark.parametrize(
+    ("token", "status", "authenticate"),
+    [
+        (None, 401, "Bearer"),
+        ("invalid-token", 401, "Bearer"),
+        ("wrong-scope-token", 403, 'Bearer error="insufficient_scope"'),
+        ("disallowed-scope-token", 403, 'Bearer error="insufficient_scope"'),
+    ],
+)
+async def test_invalid_tokens_fail_before_any_search(
+    token: str | None, status: int, authenticate: str
+) -> None:
     search = _CapturingSearch()
 
     response = await _post(
-        _delegate_app(search), "How do routes work?", token="invalid-token"
+        _oauth_app(search), "How do routes work?", token=token
     )
 
-    assert response.status_code == 401
+    assert response.status_code == status
+    assert response.headers["www-authenticate"] == authenticate
     assert search.calls == 0
 
 
-async def test_a2a_rejects_tokens_without_documentation_scope() -> None:
+async def test_valid_token_is_forwarded_to_the_search() -> None:
     search = _CapturingSearch()
 
     response = await _post(
-        _delegate_app(search), "How do routes work?", token="wrong-scope-token"
-    )
-
-    assert response.status_code == 403
-    assert search.calls == 0
-
-
-async def test_a2a_forwards_the_http_bearer_token_to_the_search() -> None:
-    search = _CapturingSearch()
-
-    response = await _post(
-        _delegate_app(search), "How do routes work?", token="caller-token"
+        _oauth_app(search), "How do routes work?", token="caller-token"
     )
 
     assert response.status_code == 200

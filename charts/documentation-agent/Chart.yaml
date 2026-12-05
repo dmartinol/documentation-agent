@@ -1,11 +1,15 @@
 apiVersion: v2
-name: knowledge-agent
-description: Knowledge Search Agent demo with its web console and an in-cluster LCORE retrieval service.
+name: documentation-agent
+description: Platform-neutral A2A Documentation Agent with an LCORE sidecar
 type: application
 version: 0.1.0
 appVersion: "0.1.0"
 kubeVersion: ">=1.25.0-0"
 keywords:
   - a2a
-  - knowledge-search
-  - openshift
+  - documentation
+  - agent
+dependencies:
+  - name: lcore
+    version: 0.1.0
+    repository: file://../lcore

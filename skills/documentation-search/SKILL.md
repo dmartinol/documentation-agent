@@ -1,10 +1,10 @@
 ---
-name: knowledge-search
+name: documentation-search
 description: Use when deciding whether a caller request needs clarification, when forming a retrieval query, or when deciding whether a second search is justified.
 version: 2
 ---
 
-# Knowledge Search
+# Documentation Search
 
 You decide whether the request is ready to search, what to search for, and
 whether the first result leaves a gap worth one follow-up.
@@ -24,8 +24,8 @@ clarification is not available.
 Build the query from the caller's own terminology and keep the product,
 version, component, or scope they asked about. Keep it focused on the question.
 
-Never name a source, model, vector store, provider, or retrieval scope: the
-knowledge service chooses sources from its deployment configuration.
+Never name a source, model, provider, or retrieval scope: the deployment
+chooses the one configured MCP server.
 
 ## Follow-up
 

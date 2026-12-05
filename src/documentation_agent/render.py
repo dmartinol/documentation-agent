@@ -6,20 +6,20 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit, urlunsplit
 
-from knowledge_agent.loop import (
+from documentation_agent.loop import (
     SearchReference,
     SearchState,
     combined_evidence_status,
     retrieved_evidence,
 )
-from knowledge_agent.reasoning import KnowledgeAnswer
+from documentation_agent.reasoning import DocumentationAnswer
 
 SEARCH_LIMIT_GAP = (
     "The search limit was reached, so the answer may not cover every relevant "
     "source."
 )
 UNVERIFIED_LIMITATION = (
-    "Unverified: the knowledge service returned no traceable references for "
+    "Unverified: the retrieval service returned no traceable references for "
     "this answer."
 )
 
@@ -37,7 +37,7 @@ class RenderedAnswer:
 
 
 def render_answer(
-    answer: KnowledgeAnswer,
+    answer: DocumentationAnswer,
     state: SearchState,
     *,
     requests: int,

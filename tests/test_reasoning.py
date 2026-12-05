@@ -4,8 +4,8 @@ import pytest
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.models.openai import OpenAIChatModel
 
-from knowledge_agent.config import AgentModelSettings, Settings
-from knowledge_agent.reasoning import (
+from documentation_agent.config import AgentModelSettings, Settings
+from documentation_agent.reasoning import (
     AgentError,
     AgentErrorKind,
     _limits_hit,
@@ -25,6 +25,8 @@ def test_unconfigured_model_fails_fast() -> None:
 def test_model_uses_the_configured_compatible_provider() -> None:
     settings = Settings.from_env(
         {
+            "AGENT_ENV": "dev",
+            "AUTH_MODE": "none",
             "AGENT_LLM_BASE_URL": "https://model.example.com/v1",
             "AGENT_LLM_MODEL": "vendor/model",
             "AGENT_LLM_API_KEY": "secret",

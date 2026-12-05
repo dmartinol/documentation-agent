@@ -1,22 +1,24 @@
 # Documentation Agent
 
-`documentation-agent` is the platform-neutral A2A service extracted from the
-Knowledge Search Agent. It owns clarification, search strategy, synthesis, and
-output rendering. LCORE remains a retrieval-only sidecar that queries exactly
-one configured MCP server.
+`documentation-agent` is a platform-neutral A2A service extracted from the
+Knowledge Search Agent. The agent owns clarification, query strategy,
+synthesis, and output rendering. LCORE remains a retrieval-only sidecar that
+queries exactly one configured MCP server.
 
-## Current target
+## Runtime contract
 
-- LCORE upstream transport: A2A only, with `LCORE_RETRIEVER=a2a`.
-- Runtime: one agent container plus one LCORE sidecar container.
-- Kubernetes exposure: only the agent Service and Ingress/Gateway.
+- Upstream LCORE transport: A2A only, selected by `LCORE_RETRIEVER=a2a`.
+- Deployment: one agent container and one LCORE container in the same pod.
+- Kubernetes exposure: one agent Service and optional Ingress; no LCORE Service.
 - Authentication: OAuth token introspection outside development.
-- Development mode: one local no-auth MCP server.
-- Chart: `charts/documentation-agent`, with LCORE templates supplied by
-  `charts/lcore`.
+- Development: `AGENT_ENV=dev` and `AUTH_MODE=none` with one local MCP server.
+- Caller credentials: validated, bound to one A2A task, and forwarded unchanged
+  in `MCP-HEADERS` only to the configured MCP server.
+- Chart: `charts/documentation-agent`, with LCORE templates supplied by the
+  `charts/lcore` library subchart.
 
 The Google Marketplace integration is intentionally absent from this
-repository. It belongs in `google-documentation-agent`.
+repository.
 
 ## Development
 
@@ -26,6 +28,5 @@ make ci
 ```
 
 See `docs/architecture.md`, `docs/workflow-loop.md`, and
-`docs/open-questions.md` for the current boundaries and unresolved upstream
+`docs/open-questions.md` for the service boundaries and unresolved upstream
 contracts.
-

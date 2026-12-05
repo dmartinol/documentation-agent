@@ -27,18 +27,18 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 from pydantic_ai.usage import UsageLimits
 
-from knowledge_agent.config import AgentModelSettings, Settings
-from knowledge_agent.loop import (
+from documentation_agent.config import AgentModelSettings, Settings
+from documentation_agent.loop import (
     SearchObservation,
     SearchState,
 )
-from knowledge_agent.loop import (
-    search_knowledge as run_search,
+from documentation_agent.loop import (
+    search_documentation as run_search,
 )
 
 logger = logging.getLogger(__name__)
 
-PROVIDER_NAME = "knowledge-agent-llm"
+PROVIDER_NAME = "documentation-agent-llm"
 MAX_GAPS = 6
 
 FORBIDDEN_SECTION = re.compile(
@@ -55,7 +55,7 @@ class ClarificationRequest(BaseModel):
     )
 
 
-class KnowledgeAnswer(BaseModel):
+class DocumentationAnswer(BaseModel):
     """The answer for the caller, without citations or rendered sections."""
 
     kind: Literal["answer"] = "answer"
@@ -72,7 +72,7 @@ class KnowledgeAnswer(BaseModel):
 
 
 AgentDecision = Annotated[
-    ClarificationRequest | KnowledgeAnswer, Field(discriminator="kind")
+    ClarificationRequest | DocumentationAnswer, Field(discriminator="kind")
 ]
 
 
@@ -106,7 +106,7 @@ class AgentError(Exception):
 class ReasoningOutcome:
     """Validated model decision plus observable usage."""
 
-    decision: ClarificationRequest | KnowledgeAnswer
+    decision: ClarificationRequest | DocumentationAnswer
     requests: int
     tokens: int
 
@@ -142,10 +142,10 @@ def build_agent(
     )
 
     @agent.tool
-    async def search_knowledge(
+    async def search_documentation(
         ctx: RunContext[SearchState], query: str
     ) -> SearchObservation:
-        """Search the configured knowledge service once and return its material."""
+        """Search the configured documentation source once."""
         text = query.strip()
         if not text:
             raise ModelRetry("The search query must not be empty.")
@@ -163,7 +163,7 @@ def build_agent(
             if state.clarification_used:
                 raise ModelRetry(
                     "The one clarification was already used. Search the "
-                    "knowledge service and answer."
+                    "documentation source and answer."
                 )
             if state.searches:
                 raise ModelRetry(
@@ -176,7 +176,7 @@ def build_agent(
         if not answer:
             raise ModelRetry("The answer must not be empty.")
         if not state.searches:
-            raise ModelRetry("Call search_knowledge before answering.")
+            raise ModelRetry("Call search_documentation before answering.")
         if FORBIDDEN_SECTION.search(answer):
             raise ModelRetry(
                 "Remove the Sources, References, Citations, or Gaps heading: "
@@ -188,7 +188,7 @@ def build_agent(
                 "service."
             )
         gaps = [gap.strip() for gap in decision.gaps if gap.strip()][:MAX_GAPS]
-        return KnowledgeAnswer(answer=answer, gaps=gaps)
+        return DocumentationAnswer(answer=answer, gaps=gaps)
 
     return agent
 

@@ -1,4 +1,0 @@
-# Use this override with local images pushed to Quay.
-image:
-  registry: quay.io
-  registryNamespace: dmartino

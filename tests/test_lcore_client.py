@@ -8,18 +8,21 @@ from typing import Any
 import httpx
 import pytest
 
-from knowledge_agent.config import Settings
-from knowledge_agent.lcore_client import (
+from documentation_agent.config import Settings
+from documentation_agent.lcore_client import (
     LcoreClient,
     LcoreError,
     LcoreErrorKind,
 )
+from documentation_agent.mcp_auth import reset_request_token, set_request_token
 
 
 @pytest.fixture
 def settings() -> Settings:
     return Settings.from_env(
         {
+            "AGENT_ENV": "dev",
+            "AUTH_MODE": "none",
             "LCORE_AGENT_CARD_URL": (
                 "http://lcore.test/.well-known/agent-card.json"
             ),
@@ -37,7 +40,7 @@ def _card_payload(
 ) -> dict[str, Any]:
     return {
         "name": "Test LCORE",
-        "description": "Test knowledge service",
+        "description": "Test documentation service",
         "url": url,
         "version": "0.1.0",
         "protocolVersion": protocol_version,
@@ -53,8 +56,8 @@ def _card_payload(
         "securitySchemes": {},
         "skills": [
             {
-                "id": "knowledge",
-                "name": "Knowledge",
+                "id": "documentation",
+                "name": "Documentation",
                 "description": "Answers questions",
                 "tags": ["test"],
                 "inputModes": ["text/plain"],
@@ -170,38 +173,40 @@ async def test_search_discovers_card_and_sends_no_metadata(
 async def test_mcp_headers_are_sent_on_the_a2a_call() -> None:
     settings = Settings.from_env(
         {
+            "AGENT_ENV": "production",
+            "AUTH_MODE": "oauth",
+            "A2A_AUTH_ISSUER": "https://issuer.test",
+            "A2A_AUTH_AUTHORIZATION_URL": "https://issuer.test/authorize",
+            "A2A_AUTH_TOKEN_URL": "https://issuer.test/token",
+            "A2A_AUTH_INTROSPECTION_URL": "https://issuer.test/introspect",
+            "A2A_AUTH_CLIENT_ID": "client-id",
+            "A2A_AUTH_CLIENT_SECRET": "client-secret",
+            "A2A_AUTH_AUDIENCE": "documentation-api",
+            "A2A_AUTH_REQUIRED_SCOPES": "docs:read",
             "LCORE_AGENT_CARD_URL": (
                 "http://lcore.test/.well-known/agent-card.json"
             ),
-            "MCP_AUTH_SERVER_NAME": "rh-docs",
-            "MCP_AUTH_CLIENT_ID": "client-1",
-            "MCP_AUTH_REFRESH_TOKEN": "refresh-1",
-            "MCP_AUTH_TOKEN_URL": "https://auth.test/token",
+            "MCP_SERVER_NAME": "rh-docs",
         }
     )
     fake = FakeLcore()
-    token_requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/token":
-            token_requests.append(request)
-            return httpx.Response(
-                200, json={"access_token": "token-1", "expires_in": 300}
-            )
-        return fake.handler(request)
-
-    transport = httpx.MockTransport(handler)
+    transport = httpx.MockTransport(fake.handler)
     async with httpx.AsyncClient(
         transport=transport, timeout=httpx.Timeout(5)
     ) as http:
         client = LcoreClient(settings, httpx_client=http)
-        await client.search("what is a pod?")
-        await client.search("what is a route?")
+        binding = set_request_token("task-1", "caller-token")
+        try:
+            await client.search("what is a pod?", task_id="task-1")
+            await client.search("what is a route?", task_id="task-1")
+        finally:
+            reset_request_token(binding)
 
-    assert len(token_requests) == 1
     for headers in fake.rpc_headers:
         payload = json.loads(headers["MCP-HEADERS"])
-        assert payload == {"rh-docs": {"Authorization": "Bearer token-1"}}
+        assert payload == {
+            "rh-docs": {"Authorization": "Bearer caller-token"}
+        }
 
 
 async def test_card_discovery_logs_the_reference_used(
@@ -210,7 +215,7 @@ async def test_card_discovery_logs_the_reference_used(
     fake = FakeLcore()
     transport = httpx.MockTransport(fake.handler)
 
-    with caplog.at_level(logging.INFO, logger="knowledge_agent.lcore_client"):
+    with caplog.at_level(logging.INFO, logger="documentation_agent.lcore_client"):
         async with httpx.AsyncClient(transport=transport) as http:
             await LcoreClient(settings, httpx_client=http).search("what is a pod?")
 
@@ -226,7 +231,7 @@ async def test_loopback_card_endpoint_is_reached_through_the_configured_host(
     fake = FakeLcore(card=_card_payload(url="http://localhost:8080/a2a"))
     transport = httpx.MockTransport(fake.handler)
 
-    with caplog.at_level(logging.INFO, logger="knowledge_agent.lcore_client"):
+    with caplog.at_level(logging.INFO, logger="documentation_agent.lcore_client"):
         async with httpx.AsyncClient(transport=transport) as http:
             await LcoreClient(settings, httpx_client=http).search("what is a pod?")
 
@@ -632,6 +637,8 @@ async def test_legacy_references_have_no_support_marker(
 async def test_material_is_truncated_to_the_configured_limit() -> None:
     settings = Settings.from_env(
         {
+            "AGENT_ENV": "dev",
+            "AUTH_MODE": "none",
             "LCORE_AGENT_CARD_URL": (
                 "http://lcore.test/.well-known/agent-card.json"
             ),

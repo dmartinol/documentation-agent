@@ -1,4 +1,4 @@
-"""A2A client for the Lightspeed Core Stack knowledge service."""
+"""A2A client for the LCORE retrieval sidecar."""
 
 from __future__ import annotations
 
@@ -38,9 +38,9 @@ from a2a.types import (
 )
 from pydantic import ValidationError
 
-from knowledge_agent.config import Settings
-from knowledge_agent.errors import LcoreError, LcoreErrorKind
-from knowledge_agent.mcp_auth import build_credentials
+from documentation_agent.config import Settings
+from documentation_agent.errors import LcoreError, LcoreErrorKind
+from documentation_agent.mcp_auth import build_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -125,13 +125,13 @@ class LcoreClient:
         self._http = httpx_client or httpx.AsyncClient(
             timeout=httpx.Timeout(settings.workflow.upstream_timeout_seconds)
         )
-        self._mcp_auth = build_credentials(
-            settings.mcp_auth, httpx_client=self._http
+        self._mcp_auth = (
+            build_credentials(settings.mcp) if settings.oauth_required else None
         )
         self._client: Client | None = None
         self._lock = asyncio.Lock()
 
-    async def search(self, query: str) -> LcoreResult:
+    async def search(self, query: str, *, task_id: str | None = None) -> LcoreResult:
         """Send one question to LCORE in a fresh conversation."""
         text = query.strip()
         if not text:
@@ -143,7 +143,7 @@ class LcoreClient:
             parts=[Part(root=TextPart(text=text))],
             message_id=str(uuid4()),
         )
-        context = await self._call_context()
+        context = await self._call_context(task_id)
 
         last_event: ClientEvent | Message | None = None
         try:
@@ -196,11 +196,11 @@ class LcoreClient:
         if self._owns_http_client:
             await self._http.aclose()
 
-    async def _call_context(self) -> ClientCallContext | None:
+    async def _call_context(self, task_id: str | None) -> ClientCallContext | None:
         """Build per-call HTTP headers without mutating the shared client."""
         if self._mcp_auth is None:
             return None
-        headers = await self._mcp_auth.headers()
+        headers = await self._mcp_auth.headers(task_id)
         if not headers:
             return None
         return ClientCallContext(state={"http_kwargs": {"headers": headers}})

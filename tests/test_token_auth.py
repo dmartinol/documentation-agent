@@ -1,31 +1,35 @@
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 import pytest
 from pydantic import SecretStr
 
-from knowledge_agent.config import A2ACallerAuthSettings
-from knowledge_agent.token_auth import (
+from documentation_agent.config import A2ACallerAuthSettings
+from documentation_agent.token_auth import (
+    DisallowedTokenScope,
     InsufficientTokenScope,
     IntrospectionUnavailable,
     InvalidAccessToken,
-    SSOIntrospector,
+    OAuthIntrospector,
 )
 
 
 def _settings(**overrides: object) -> A2ACallerAuthSettings:
-    values: dict[str, object] = {
-        "introspection_url": "https://sso.test/introspect",
+    values: dict[str, Any] = {
+        "issuer": "https://issuer.test",
+        "introspection_url": "https://issuer.test/introspect",
         "client_id": "introspection-client",
         "client_secret": SecretStr("introspection-secret"),
-        "audience": "api.graphql",
-        "required_scope": "api.graphql",
+        "audience": "documentation-api",
+        "required_scopes": "docs:read docs:search",
     }
     values.update(overrides)
     return A2ACallerAuthSettings(**values)
 
 
-async def test_active_documentation_token_is_accepted() -> None:
+async def test_active_token_with_required_claims_is_accepted() -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -34,17 +38,18 @@ async def test_active_documentation_token_is_accepted() -> None:
             200,
             json={
                 "active": True,
-                "aud": ["api.graphql"],
-                "scope": "openid api.graphql",
+                "iss": "https://issuer.test",
+                "aud": ["documentation-api"],
+                "scope": "openid docs:read docs:search",
             },
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        introspector = SSOIntrospector(_settings(), http_client=http)
+        introspector = OAuthIntrospector(_settings(), http_client=http)
         await introspector.validate("caller-access-token")
 
     assert len(requests) == 1
-    assert requests[0].url == "https://sso.test/introspect"
+    assert requests[0].url == "https://issuer.test/introspect"
     assert requests[0].headers["authorization"].startswith("Basic ")
     assert requests[0].read().decode() == (
         "token=caller-access-token&token_type_hint=access_token"
@@ -54,30 +59,59 @@ async def test_active_documentation_token_is_accepted() -> None:
 @pytest.mark.parametrize(
     "payload",
     [
-        {"active": False, "aud": "api.graphql", "scope": "api.graphql"},
-        {"active": True, "aud": "another-api", "scope": "api.graphql"},
-        {"active": True, "scope": "api.graphql"},
+        {"active": False, "iss": "https://issuer.test", "aud": "documentation-api", "scope": "docs:read"},
+        {"active": True, "iss": "https://other.test", "aud": "documentation-api", "scope": "docs:read"},
+        {"active": True, "iss": "https://issuer.test", "aud": "another-api", "scope": "docs:read"},
+        {"active": True, "iss": "https://issuer.test", "scope": "docs:read"},
     ],
 )
-async def test_inactive_or_wrong_audience_tokens_are_rejected(payload: dict) -> None:
+async def test_wrong_issuer_or_audience_is_rejected(payload: dict[str, object]) -> None:
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: httpx.Response(200, json=payload))
     ) as http:
-        introspector = SSOIntrospector(_settings(), http_client=http)
+        introspector = OAuthIntrospector(
+            _settings(required_scopes="docs:read"), http_client=http
+        )
         with pytest.raises(InvalidAccessToken):
             await introspector.validate("caller-access-token")
 
 
-async def test_active_token_without_required_scope_is_rejected() -> None:
+async def test_missing_required_scope_is_rejected() -> None:
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(
             lambda _: httpx.Response(
-                200, json={"active": True, "aud": "api.graphql", "scope": "openid"}
+                200,
+                json={
+                    "active": True,
+                    "iss": "https://issuer.test",
+                    "aud": "documentation-api",
+                    "scope": "openid docs:read",
+                },
             )
         )
     ) as http:
-        introspector = SSOIntrospector(_settings(), http_client=http)
+        introspector = OAuthIntrospector(_settings(), http_client=http)
         with pytest.raises(InsufficientTokenScope):
+            await introspector.validate("caller-access-token")
+
+
+async def test_optional_allowlist_rejects_extra_scopes() -> None:
+    settings = _settings(allowed_scopes="docs:read docs:search")
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(
+                200,
+                json={
+                    "active": True,
+                    "iss": "https://issuer.test",
+                    "aud": "documentation-api",
+                    "scope": "docs:read docs:search unexpected",
+                },
+            )
+        )
+    ) as http:
+        introspector = OAuthIntrospector(settings, http_client=http)
+        with pytest.raises(DisallowedTokenScope):
             await introspector.validate("caller-access-token")
 
 
@@ -89,11 +123,13 @@ async def test_active_token_without_required_scope_is_rejected() -> None:
         httpx.Response(200, json=[]),
     ],
 )
-async def test_bad_introspection_responses_fail_closed(response: httpx.Response) -> None:
+async def test_bad_introspection_responses_fail_closed(
+    response: httpx.Response,
+) -> None:
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: response)
     ) as http:
-        introspector = SSOIntrospector(_settings(), http_client=http)
+        introspector = OAuthIntrospector(_settings(), http_client=http)
         with pytest.raises(IntrospectionUnavailable):
             await introspector.validate("caller-access-token")
 
@@ -103,7 +139,7 @@ async def test_network_failure_is_reported_without_echoing_the_token() -> None:
         raise httpx.ConnectError("offline")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        introspector = SSOIntrospector(_settings(), http_client=http)
+        introspector = OAuthIntrospector(_settings(), http_client=http)
         with pytest.raises(IntrospectionUnavailable) as caught:
             await introspector.validate("never-log-this-token")
 

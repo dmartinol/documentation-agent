@@ -15,19 +15,19 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import BaseRoute, Route
 
-from knowledge_agent.agent_card import build_agent_card
-from knowledge_agent.config import RetrieverKind, Settings
-from knowledge_agent.executor import KnowledgeSearchExecutor
-from knowledge_agent.lcore_client import LcoreClient
-from knowledge_agent.lcore_rest import RestLcoreClient
-from knowledge_agent.loop import ClosableSearchClient, SearchClient
-from knowledge_agent.mcp_auth import bearer_token
-from knowledge_agent.skills import SkillBundle
-from knowledge_agent.token_auth import (
+from documentation_agent.agent_card import build_agent_card
+from documentation_agent.config import Settings
+from documentation_agent.executor import DocumentationSearchExecutor
+from documentation_agent.lcore_client import LcoreClient
+from documentation_agent.loop import ClosableSearchClient, SearchClient
+from documentation_agent.mcp_auth import bearer_token
+from documentation_agent.skills import SkillBundle
+from documentation_agent.token_auth import (
+    DisallowedTokenScope,
     InsufficientTokenScope,
     IntrospectionUnavailable,
     InvalidAccessToken,
-    SSOIntrospector,
+    OAuthIntrospector,
     TokenValidator,
 )
 
@@ -39,9 +39,7 @@ Endpoint = Callable[[Request], Awaitable[Response]]
 
 
 def build_search_client(settings: Settings) -> ClosableSearchClient:
-    """Select the configured LCORE retrieval transport once at startup."""
-    if settings.retriever is RetrieverKind.REST:
-        return RestLcoreClient(settings)
+    """Build the only supported LCORE A2A client."""
     return LcoreClient(settings)
 
 
@@ -75,14 +73,14 @@ def create_app(
     else:
         client = search_client
 
-    owned_token_validator: SSOIntrospector | None = None
+    owned_token_validator: OAuthIntrospector | None = None
     validator = token_validator
-    if settings.mcp_auth.requires_caller_token and validator is None:
-        owned_token_validator = SSOIntrospector(settings.a2a_auth)
+    if settings.oauth_required and validator is None:
+        owned_token_validator = OAuthIntrospector(settings.a2a_auth)
         validator = owned_token_validator
 
     handler = DefaultRequestHandler(
-        agent_executor=KnowledgeSearchExecutor(
+        agent_executor=DocumentationSearchExecutor(
             settings, client, model=model, skills=skills
         ),
         task_store=InMemoryTaskStore(),
@@ -107,7 +105,7 @@ def create_app(
         request: Request, call_next
     ) -> Response:
         if (
-            not settings.mcp_auth.requires_caller_token
+            not settings.oauth_required
             or request.method != "POST"
             or request.url.path != RPC_PATH
         ):
@@ -138,6 +136,12 @@ def create_app(
                 status_code=403,
                 headers={"WWW-Authenticate": 'Bearer error="insufficient_scope"'},
             )
+        except DisallowedTokenScope:
+            return JSONResponse(
+                {"error": "forbidden", "message": "The bearer token carries a disallowed scope."},
+                status_code=403,
+                headers={"WWW-Authenticate": 'Bearer error="insufficient_scope"'},
+            )
         except IntrospectionUnavailable:
             return JSONResponse(
                 {"error": "authentication_unavailable"}, status_code=503
@@ -163,7 +167,7 @@ def create_app(
     async def health() -> dict[str, str]:
         return {
             "status": "healthy",
-            "service": "knowledge-search-agent",
+            "service": "documentation-agent",
             "version": card.version,
         }
 

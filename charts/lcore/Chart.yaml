@@ -1,0 +1,7 @@
+apiVersion: v2
+name: lcore
+description: Library templates for the LCORE sidecar in the Documentation Agent pod
+type: library
+version: 0.1.0
+appVersion: "latest"
+kubeVersion: ">=1.25.0-0"

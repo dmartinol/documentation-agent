@@ -1,0 +1,27 @@
+lcore:
+  image:
+    repository: quay.io/lightspeed-core/lightspeed-stack
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 8080
+  inference:
+    defaultModel: ""
+    maxInferIterations: 5
+    maxToolCalls: 3
+  mcpServers: []
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  probes:
+    readiness:
+      initialDelaySeconds: 20
+      periodSeconds: 5
+      failureThreshold: 30
+    liveness:
+      initialDelaySeconds: 120
+      periodSeconds: 15
+      failureThreshold: 3

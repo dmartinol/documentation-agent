@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from pydantic_ai.toolsets import FunctionToolset
 
-from knowledge_agent.config import Settings
-from knowledge_agent.reasoning import build_agent, build_model
-from knowledge_agent.skills import (
+from documentation_agent.config import Settings
+from documentation_agent.reasoning import build_agent, build_model
+from documentation_agent.skills import (
     INVARIANTS,
     SkillError,
     load_skills,
@@ -26,13 +26,13 @@ async def test_loads_repository_skills_in_order() -> None:
     bundle = await load_skills(SKILLS_DIR)
 
     assert [skill.name for skill in bundle.skills] == [
-        "knowledge-search",
+        "documentation-search",
         "answer-synthesis",
     ]
     for skill in bundle.skills:
         assert skill.version != "unversioned"
         assert skill.digest == hashlib.sha256(_skill_file(skill.name).read_bytes()).hexdigest()
-    assert "knowledge-search@2" in bundle.summary
+    assert "documentation-search@2" in bundle.summary
     assert "answer-synthesis@3" in bundle.summary
 
 
@@ -40,7 +40,7 @@ async def test_instructions_combine_invariants_and_skills() -> None:
     bundle = await load_skills(SKILLS_DIR)
 
     assert bundle.instructions.startswith(INVARIANTS)
-    assert "# Skill: knowledge-search" in bundle.instructions
+    assert "# Skill: documentation-search" in bundle.instructions
     assert "# Skill: answer-synthesis" in bundle.instructions
     assert "Skill directory:" not in bundle.instructions
     assert str(SKILLS_DIR) not in bundle.instructions
@@ -69,7 +69,7 @@ async def test_skill_name_must_match_its_directory(tmp_path: Path) -> None:
     skill.mkdir()
     (skill / "SKILL.md").write_text(
         "---\n"
-        "name: knowledge-search\n"
+        "name: documentation-search\n"
         "description: mismatched name\n"
         "version: 1\n"
         "---\n\n"
@@ -87,6 +87,8 @@ async def test_skill_text_cannot_change_the_tool_surface() -> None:
     bundle = await load_skills(SKILLS_DIR)
     settings = Settings.from_env(
         {
+            "AGENT_ENV": "dev",
+            "AUTH_MODE": "none",
             "AGENT_LLM_BASE_URL": "https://model.example.com/v1",
             "AGENT_LLM_MODEL": "vendor/model",
             "AGENT_LLM_API_KEY": "secret",
@@ -99,4 +101,4 @@ async def test_skill_text_cannot_change_the_tool_surface() -> None:
     for toolset in agent.toolsets:
         if isinstance(toolset, FunctionToolset):
             names.update(toolset.tools)
-    assert names == {"search_knowledge"}
+    assert names == {"search_documentation"}
