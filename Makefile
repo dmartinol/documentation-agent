@@ -19,7 +19,7 @@ chart-template:
 	helm template documentation-agent charts/documentation-agent
 
 build:
-	docker build -t documentation-agent:dev .
+	docker build -f Containerfile -t documentation-agent:dev .
 
 ci: lint typecheck test chart-lint chart-template
 
