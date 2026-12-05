@@ -1,0 +1,111 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "knowledge-agent.agent.name" . }}
+  labels:
+    {{- include "knowledge-agent.labels" . | nindent 4 }}
+    app.kubernetes.io/component: agent
+spec:
+  # The A2A task store is in memory, so a second replica would lose
+  # clarification state. Keep exactly one replica.
+  replicas: 1
+  revisionHistoryLimit: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "knowledge-agent.agent.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "knowledge-agent.agent.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/agent-configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agent
+          image: {{ include "knowledge-agent.agent.image" . }}
+          imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.agent.port }}
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: {{ include "knowledge-agent.agent.name" . }}
+          env:
+            - name: AGENT_LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "knowledge-agent.secretName" . }}
+                  key: {{ .Values.secrets.keys.agentApiKey }}
+            {{- if eq (.Values.lcore.source | default "rag") "external" }}
+            {{- $mode := .Values.agent.mcpAuth.mode | default "delegate" }}
+            {{- if not (has $mode (list "delegate" "service")) }}
+            {{- fail (printf "agent.mcpAuth.mode must be 'delegate' or 'service', got %q" $mode) }}
+            {{- end }}
+            - name: MCP_AUTH_MODE
+              value: {{ $mode | quote }}
+            # The one MCP server LCORE relays this credential to.
+            - name: MCP_AUTH_SERVER_NAME
+              value: {{ required "lcore.external.serverName is required" (.Values.lcore.external | default dict).serverName | quote }}
+            {{- if eq $mode "service" }}
+            # Service mode only: the deployment mints the access token. It
+            # never reaches a caller and is never rendered into a ConfigMap.
+            - name: MCP_AUTH_CLIENT_ID
+              value: {{ required "agent.mcpAuth.clientId is required when agent.mcpAuth.mode=service" .Values.agent.mcpAuth.clientId | quote }}
+            - name: MCP_AUTH_RESOURCE
+              value: {{ required "agent.mcpAuth.resource is required when agent.mcpAuth.mode=service" .Values.agent.mcpAuth.resource | quote }}
+            {{- with .Values.agent.mcpAuth.scope }}
+            - name: MCP_AUTH_SCOPE
+              value: {{ . | quote }}
+            {{- end }}
+            - name: MCP_AUTH_REFRESH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "knowledge-agent.secretName" . }}
+                  key: {{ .Values.secrets.keys.mcpRefreshToken }}
+            {{- end }}
+            {{- if eq $mode "delegate" }}
+            - name: SSO_INTROSPECTION_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "knowledge-agent.secretName" . }}
+                  key: {{ .Values.secrets.keys.ssoIntrospectionClientId }}
+            - name: SSO_INTROSPECTION_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "knowledge-agent.secretName" . }}
+                  key: {{ .Values.secrets.keys.ssoIntrospectionClientSecret }}
+            {{- end }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /a2a/health
+              port: http
+            initialDelaySeconds: {{ .Values.agent.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.agent.probes.readiness.periodSeconds }}
+            failureThreshold: {{ .Values.agent.probes.readiness.failureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: /a2a/health
+              port: http
+            initialDelaySeconds: {{ .Values.agent.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.agent.probes.liveness.periodSeconds }}
+            failureThreshold: {{ .Values.agent.probes.liveness.failureThreshold }}
+          resources:
+            {{- toYaml .Values.agent.resources | nindent 12 }}
+          securityContext:
+            {{- include "knowledge-agent.securityContext" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

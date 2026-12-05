@@ -1,0 +1,30 @@
+schema: 1
+image:
+  packages:
+    - git
+    - curl
+    - jq
+    - ripgrep
+    - make
+    - python3
+    - python3-pip
+    - helm
+  toolchains:
+    - name: uv
+      url: https://github.com/astral-sh/uv/releases/download/0.5.30/uv-aarch64-unknown-linux-gnu.tar.gz
+      sha256: d1ea4a2299768b2c8263db0abd8ea0de3b8052a34a51f5cf73094051456d4de2
+      bin: /usr/local/uv-aarch64-unknown-linux-gnu/uv
+verify:
+  - uv --version
+  - helm version --short
+  - make --version
+hosts:
+  - host: pypi.org
+    port: 443
+    binaries:
+      - /usr/local/uv-aarch64-unknown-linux-gnu/uv
+  - host: files.pythonhosted.org
+    port: 443
+    binaries:
+      - /usr/local/uv-aarch64-unknown-linux-gnu/uv
+
