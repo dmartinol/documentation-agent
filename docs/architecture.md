@@ -62,6 +62,11 @@ tokens, wrong issuers, wrong audiences, missing required scopes, and scopes
 outside the optional allowlist. The validated token is bound to the A2A task
 and forwarded unchanged only to the MCP server named by `MCP_SERVER_NAME`.
 
+`A2A_AUTH_CLIENT_ID` and `A2A_AUTH_CLIENT_SECRET` identify the Documentation
+Agent's confidential introspection client. The agent sends them as HTTP Basic
+credentials when calling `A2A_AUTH_INTROSPECTION_URL`; they are not the
+caller's bearer token and are not the client credentials created through DCR.
+
 The Agent Card advertises an OAuth 2.0 authorization-code scheme. An optional,
 deployment-configurable DCR extension can advertise a generic registration
 endpoint through `A2A_AUTH_DCR_*`; no provider-specific DCR defaults exist.

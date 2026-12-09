@@ -21,6 +21,11 @@ kubectl -n documentation-agent create secret generic documentation-agent-secrets
   --from-literal=LCORE_MODEL_BASE_URL=replace-with-lcore-model-base-url
 ```
 
+`A2A_AUTH_CLIENT_ID` and `A2A_AUTH_CLIENT_SECRET` identify the agent's
+confidential OAuth introspection client. The agent uses them as HTTP Basic
+credentials when calling `agent.oauth.introspectionUrl`; they are not caller
+credentials and are not clients created through DCR.
+
 For development with `agent.authMode=none`, the OAuth client keys are not
 referenced by the deployment. The agent-model and LCORE-model keys remain
 required:
