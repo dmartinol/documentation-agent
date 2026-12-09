@@ -30,6 +30,7 @@ jobs:
           version: v3.16.3
       - run: make chart-lint
       - run: make chart-template
+      - run: helm package charts/documentation-agent --destination dist
 
   build:
     runs-on: ubuntu-latest
@@ -37,4 +38,58 @@ jobs:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
       - run: make build
+
+  publish-chart:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, helm, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: Build chart versions
+        id: versions
+        run: |
+          chart_version="$(sed -n 's/^version:[[:space:]]*//p' charts/documentation-agent/Chart.yaml | head -n 1)"
+          if [[ -z "$chart_version" ]]; then
+            echo "Unable to determine chart version" >&2
+            exit 1
+          fi
+          echo "ci=${chart_version}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "snapshot=${chart_version}-snapshot" >> "$GITHUB_OUTPUT"
+      - name: Package charts
+        env:
+          CI_VERSION: ${{ steps.versions.outputs.ci }}
+          SNAPSHOT_VERSION: ${{ steps.versions.outputs.snapshot }}
+        run: |
+          stage="$(mktemp -d)"
+          cp -R charts "$stage/charts"
+          chart="$stage/charts/documentation-agent"
+          sed -i "s/^version:.*/version: $CI_VERSION/" "$chart/Chart.yaml"
+          helm package "$chart" --destination dist
+          sed -i "s/^version:.*/version: $SNAPSHOT_VERSION/" "$chart/Chart.yaml"
+          helm package "$chart" --destination dist
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io \
+            --username "${{ github.actor }}" \
+            --password-stdin
+      - name: Publish immutable CI chart
+        env:
+          CI_VERSION: ${{ steps.versions.outputs.ci }}
+        run: |
+          helm push "dist/documentation-agent-${CI_VERSION}.tgz" \
+            "oci://ghcr.io/${{ github.repository_owner }}/charts"
+      - name: Publish mutable snapshot chart
+        env:
+          SNAPSHOT_VERSION: ${{ steps.versions.outputs.snapshot }}
+        run: |
+          helm push "dist/documentation-agent-${SNAPSHOT_VERSION}.tgz" \
+            "oci://ghcr.io/${{ github.repository_owner }}/charts"
 

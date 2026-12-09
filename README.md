@@ -30,6 +30,25 @@ make ci
 `make build` uses Podman when it is installed and falls back to Docker.
 Override the container engine with `CONTAINER_ENGINE=<command>`.
 
+## Helm chart publication
+
+CI packages `charts/documentation-agent` on every build. Every successful push
+to `main` publishes two chart versions to GHCR:
+
+- `<chart-version>-ci.<run-number>.<run-attempt>` is immutable and traceable to
+  a CI run.
+- `<chart-version>-snapshot` is mutable and always identifies the latest main
+  build.
+
+Consumers can depend on the chart through:
+
+```yaml
+repository: oci://ghcr.io/dmartinol/charts
+```
+
+The GHCR package is private. Consumers must authenticate with a token that has
+`read:packages` access to the package.
+
 See `docs/architecture.md`, `docs/workflow-loop.md`, and
 `docs/open-questions.md` for the service boundaries and unresolved upstream
 contracts.
