@@ -28,3 +28,4 @@ lcore:
   mcpServers:
     - name: docs-mcp
       url: https://docs-mcp.stage.api.redhat.com/mcp
+      # The chart renders the delegated Authorization header automatically.

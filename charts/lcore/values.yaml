@@ -10,6 +10,8 @@ lcore:
     maxToolCalls: 3
 
   # Configure exactly one administrator-approved MCP server.
+  # The chart automatically renders authorization_headers.Authorization=oauth;
+  # the Documentation Agent supplies the task-bound bearer token per request.
   # Red Hat Documentation MCP production example:
   #   - name: docs-mcp
   #     url: https://docs-mcp.api.redhat.com/mcp

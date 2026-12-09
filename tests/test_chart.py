@@ -65,6 +65,8 @@ def test_chart_renders_exactly_one_configurable_mcp_server() -> None:
     assert mcp.count("- name:") == 1
     assert 'name: "docs"' in mcp
     assert 'url: "https://mcp.example.test/mcp"' in mcp
+    assert "authorization_headers:" in mcp
+    assert "Authorization: oauth" in mcp
 
 
 @pytest.mark.parametrize(

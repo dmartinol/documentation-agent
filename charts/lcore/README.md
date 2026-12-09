@@ -15,6 +15,12 @@ lcore:
       url: https://docs-mcp.api.redhat.com/mcp
 ```
 
+The chart automatically renders LCORE's
+`authorization_headers.Authorization: oauth` setting. At request time, the
+Documentation Agent supplies the task-bound
+`Authorization: Bearer <caller-token>` value through `MCP-HEADERS`. Do not
+configure a static credential for the MCP server.
+
 For staging, use:
 
 ```yaml
