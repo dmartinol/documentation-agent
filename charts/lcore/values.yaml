@@ -8,6 +8,14 @@ lcore:
     defaultModel: ""
     maxInferIterations: 5
     maxToolCalls: 3
+
+  # Configure exactly one administrator-approved MCP server.
+  # Red Hat Documentation MCP production example:
+  #   - name: docs-mcp
+  #     url: https://docs-mcp.api.redhat.com/mcp
+  # Red Hat Documentation MCP staging example:
+  #   - name: docs-mcp
+  #     url: https://docs-mcp.stage.api.redhat.com/mcp
   mcpServers: []
   resources:
     requests:

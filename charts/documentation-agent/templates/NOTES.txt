@@ -3,5 +3,8 @@ Documentation Agent installed as release {{ .Release.Name }}.
 A2A endpoint:
   {{ include "documentation-agent.publicUrl" . }}/a2a
 
+Required credentials are read from Secret {{ .Values.secrets.existingSecret }}.
+OAuth mode additionally requires A2A_AUTH_CLIENT_ID and A2A_AUTH_CLIENT_SECRET.
+
 LCORE runs as a sidecar in the same pod and is not exposed by a Service.
 Configure exactly one MCP server through lcore.mcpServers.
