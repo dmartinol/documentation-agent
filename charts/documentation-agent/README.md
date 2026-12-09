@@ -51,6 +51,12 @@ helm upgrade --install documentation-agent \
 The examples in this directory are starting points. Replace their hosts,
 OAuth settings, model endpoints, and MCP server configuration before use.
 
+The chart automatically renders LCORE's delegated
+`authorization_headers.Authorization: oauth` setting. At request time, the
+Documentation Agent supplies the task-bound `Authorization: Bearer
+<caller-token>` value through `MCP-HEADERS`; no static MCP credential is
+configured.
+
 ## Secret selection
 
 By default, the deployment reads the Secret named by
