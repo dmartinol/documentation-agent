@@ -15,8 +15,8 @@ For OAuth deployments, create all five keys:
 kubectl create namespace documentation-agent
 kubectl -n documentation-agent create secret generic documentation-agent-secrets \
   --from-literal=AGENT_LLM_API_KEY=replace-with-agent-model-key \
-  --from-literal=A2A_AUTH_CLIENT_ID=replace-with-oauth-client-id \
-  --from-literal=A2A_AUTH_CLIENT_SECRET=replace-with-oauth-client-secret \
+  --from-literal=A2A_AUTH_CLIENT_ID=replace-with-introspection-client-id \
+  --from-literal=A2A_AUTH_CLIENT_SECRET=replace-with-introspection-client-secret \
   --from-literal=LCORE_MODEL_API_KEY=replace-with-lcore-model-key \
   --from-literal=LCORE_MODEL_BASE_URL=replace-with-lcore-model-base-url
 ```
