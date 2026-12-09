@@ -1,5 +1,7 @@
 .PHONY: setup lint typecheck test chart-lint chart-template build ci
 
+CONTAINER_ENGINE ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null || printf docker)
+
 setup:
 	uv sync --frozen
 
@@ -19,7 +21,7 @@ chart-template:
 	helm template documentation-agent charts/documentation-agent
 
 build:
-	docker build -f Containerfile -t documentation-agent:dev .
+	$(CONTAINER_ENGINE) build -f Containerfile -t documentation-agent:dev .
 
 ci: lint typecheck test chart-lint chart-template
 

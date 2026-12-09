@@ -1,10 +1,11 @@
 # Build context is the repository root.
 # The skills tree is baked in, so AGENT_SKILLS_DIR never depends on a mount.
-FROM python:3.12.7-slim AS builder
+FROM registry.access.redhat.com/ubi10/python-312-minimal:latest AS builder
 
 ENV PIP_NO_CACHE_DIR=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+USER 0
 RUN pip install --no-cache-dir uv==0.5.11
 
 WORKDIR /app
@@ -17,7 +18,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 
-FROM python:3.12.7-slim AS runtime
+FROM registry.access.redhat.com/ubi10/python-312-minimal:latest AS runtime
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \

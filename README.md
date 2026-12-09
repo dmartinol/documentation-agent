@@ -27,6 +27,9 @@ uv sync --frozen
 make ci
 ```
 
+`make build` uses Podman when it is installed and falls back to Docker.
+Override the container engine with `CONTAINER_ENGINE=<command>`.
+
 See `docs/architecture.md`, `docs/workflow-loop.md`, and
 `docs/open-questions.md` for the service boundaries and unresolved upstream
 contracts.
