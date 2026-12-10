@@ -3,6 +3,7 @@
   "a2a_endpoint": "/a2a",
   "dcr_provider": "mock",
   "dcr_handler_url": "/dcr",
+  "gma_api_url": "https://sso.stage.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1",
   "gma_authorization_url": "https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth",
   "gma_token_url": "https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token",
   "gma_org_id": "",

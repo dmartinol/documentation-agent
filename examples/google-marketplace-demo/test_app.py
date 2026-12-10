@@ -41,6 +41,7 @@ def test_default_configuration_uses_local_agent_and_mock_dcr(tmp_path: Path) -> 
     assert config.dcr_handler_url == "/dcr"
     assert config.dcr_provider == "mock"
     assert config.is_mock_dcr
+    assert config.gma_api_url == DEFAULT_GMA_API_URL
     assert config.gma_token_url == DEFAULT_GMA_TOKEN_URL
     assert config.gma_authorization_url == DEFAULT_GMA_AUTHORIZATION_URL
     assert config.authorization_scope == DEFAULT_AUTHORIZATION_SCOPE
@@ -121,6 +122,43 @@ def test_gma_mode_uses_default_endpoint_without_url_override(
 
     assert config.dcr_provider == "gma"
     assert config.dcr_handler_url == DEFAULT_GMA_API_URL
+
+
+def test_gma_api_url_can_be_configured_directly(tmp_path: Path) -> None:
+    config_path = tmp_path / "config.json"
+    config_path.write_text(
+        json.dumps(
+            {
+                "dcr_provider": "gma",
+                "dcr_handler_url": "/dcr",
+                "gma_api_url": "https://gma.example/apis/beta/acs/v1/",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    config = DemoConfig.from_env(env={}, config_path=config_path)
+
+    assert config.gma_api_url == "https://gma.example/apis/beta/acs/v1"
+    assert config.dcr_handler_url == "https://gma.example/apis/beta/acs/v1"
+
+
+def test_dedicated_gma_api_url_overrides_legacy_dcr_url(
+    tmp_path: Path,
+) -> None:
+    config = DemoConfig.from_env(
+        env={
+            "GOOGLE_MARKETPLACE_DCR_PROVIDER": "gma",
+            "GOOGLE_MARKETPLACE_DCR_URL": "https://legacy-dcr.example/register",
+            "GOOGLE_MARKETPLACE_GMA_API_URL": (
+                "https://gma.example/apis/beta/acs/v1"
+            ),
+        },
+        config_path=tmp_path / "missing.json",
+    )
+
+    assert config.gma_api_url == "https://gma.example/apis/beta/acs/v1"
+    assert config.dcr_handler_url == "https://gma.example/apis/beta/acs/v1"
 
 
 def test_gma_credentials_can_use_ignored_local_config_file(

@@ -45,6 +45,7 @@ class DemoConfig:
     a2a_endpoint: str
     dcr_handler_url: str
     dcr_provider: str
+    gma_api_url: str
     gma_token_url: str
     gma_authorization_url: str
     gma_org_id: str
@@ -85,6 +86,10 @@ class DemoConfig:
             or file_config.get("dcr_provider")
             or ""
         )
+        generic_gma_api_url = (
+            environment.get("GOOGLE_MARKETPLACE_GMA_API_URL")
+            or _config_text(file_config, "gma_api_url")
+        )
         gma_token_url = (
             environment.get("GOOGLE_MARKETPLACE_GMA_TOKEN_URL")
             or file_config.get("gma_token_url")
@@ -124,8 +129,16 @@ class DemoConfig:
         a2a_endpoint = _normalize_path(a2a_endpoint)
         if _is_local_dcr_url(dcr_handler_url):
             dcr_handler_url = _normalize_path(dcr_handler_url)
+            gma_api_url = _normalize_url(
+                generic_gma_api_url or DEFAULT_GMA_API_URL
+            )
         else:
             dcr_handler_url = _normalize_url(dcr_handler_url)
+            gma_api_url = _normalize_url(
+                generic_gma_api_url
+                or dcr_handler_url
+                or DEFAULT_GMA_API_URL
+            )
 
         if not dcr_provider:
             if _is_local_dcr_url(dcr_handler_url):
@@ -141,8 +154,8 @@ class DemoConfig:
             )
         if dcr_provider == "mock" and not _is_local_dcr_url(dcr_handler_url):
             raise ValueError("Mock DCR requires a local path such as /dcr")
-        if dcr_provider == "gma" and _is_local_dcr_url(dcr_handler_url):
-            dcr_handler_url = DEFAULT_GMA_API_URL
+        if dcr_provider == "gma":
+            dcr_handler_url = gma_api_url
 
         if timeout <= 0:
             raise ValueError("GOOGLE_MARKETPLACE_REQUEST_TIMEOUT must be positive")
@@ -151,6 +164,7 @@ class DemoConfig:
             a2a_endpoint=a2a_endpoint,
             dcr_handler_url=dcr_handler_url,
             dcr_provider=dcr_provider,
+            gma_api_url=gma_api_url,
             gma_token_url=_normalize_url(gma_token_url),
             gma_authorization_url=_normalize_url(gma_authorization_url),
             gma_org_id=gma_org_id,

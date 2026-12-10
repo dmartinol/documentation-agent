@@ -78,13 +78,14 @@ administrative credentials:
 ```sh
 GOOGLE_MARKETPLACE_AGENT_URL=https://agent.example \
 GOOGLE_MARKETPLACE_DCR_PROVIDER=gma \
+GOOGLE_MARKETPLACE_GMA_API_URL=<gma-tenant-api-url> \
 GOOGLE_MARKETPLACE_GMA_ORG_ID=<gma-org-id> \
 GOOGLE_MARKETPLACE_GMA_CLIENT_ID=<gma-client-id> \
 GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET=<gma-client-secret> \
 uv run python examples/google-marketplace-demo/app.py
 ```
 
-GMA mode defaults to the same endpoints used by the Google Lightspeed demo:
+GMA mode defaults to the staging endpoints used by the Google Lightspeed demo:
 
 - tenant API:
   `https://sso.stage.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1`
@@ -93,8 +94,11 @@ GMA mode defaults to the same endpoints used by the Google Lightspeed demo:
 - token endpoint:
   `https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token`
 
-Override them with `GOOGLE_MARKETPLACE_DCR_URL` and
-`GOOGLE_MARKETPLACE_GMA_AUTHORIZATION_URL` /
+Configure the GMA tenant API with `GOOGLE_MARKETPLACE_GMA_API_URL` or the
+ignored config file's `gma_api_url`. The generic `GOOGLE_MARKETPLACE_DCR_URL`
+and `dcr_handler_url` remain supported as a legacy override when no
+provider-specific URL is set. Configure authorization and token endpoints with
+`GOOGLE_MARKETPLACE_GMA_AUTHORIZATION_URL` and
 `GOOGLE_MARKETPLACE_GMA_TOKEN_URL` when needed. The demo obtains a
 client-credentials token with scope `api.iam.clients.gma`, then posts:
 
