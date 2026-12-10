@@ -9,6 +9,6 @@
   "gma_client_id": "",
   "gma_client_secret": "",
   "redirect_uri": "https://vertexaisearch.cloud.google.com/oauth-redirect",
-  "authorization_scope": "docs:read",
+  "authorization_scope": "api.graphql",
   "client_name_prefix": "documentation-agent-demo-"
 }

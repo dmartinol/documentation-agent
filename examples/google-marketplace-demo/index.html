@@ -27,6 +27,7 @@
           <div><dt>DCR mode</dt><dd id="dcr-mode">Loading…</dd></div>
           <div><dt>GMA credentials</dt><dd id="gma-credentials">Loading…</dd></div>
           <div><dt>GMA organization ID</dt><dd id="gma-org-id">Loading…</dd></div>
+          <div><dt>Authorization scope</dt><dd id="authorization-scope">Loading…</dd></div>
         </dl>
       </section>
 
@@ -147,6 +148,7 @@
         dcrProviderDescription: document.querySelector("#dcr-provider-description"),
         gmaCredentials: document.querySelector("#gma-credentials"),
         gmaOrgId: document.querySelector("#gma-org-id"),
+        authorizationScope: document.querySelector("#authorization-scope"),
         discover: document.querySelector("#discover-button"),
         discoveryOutput: document.querySelector("#discovery-output"),
         order: document.querySelector("#order-button"),
@@ -348,6 +350,7 @@
           elements.gmaOrgId.textContent = config.gmaOrgIdConfigured
             ? "configured"
             : "not configured";
+          elements.authorizationScope.textContent = config.authorizationScope;
           renderDcrProvider(config);
           renderAuthorizationUrl();
         })
@@ -360,6 +363,7 @@
           elements.dcrMode.textContent = "unavailable";
           elements.gmaCredentials.textContent = "unavailable";
           elements.gmaOrgId.textContent = "unavailable";
+          elements.authorizationScope.textContent = "unavailable";
           elements.authorizationUrl.textContent = "Configuration unavailable";
           elements.dcrProviderLabel.textContent = "(unavailable)";
           elements.dcrProviderDescription.textContent =

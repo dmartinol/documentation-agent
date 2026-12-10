@@ -125,7 +125,8 @@ defaults to RFC DCR for compatibility with other handlers; set
 
 After GMA registration, the UI shows a Red Hat SSO authorization URL with the
 registered `client_id`, `response_type=code`, and the configured scopes. The
-default scope is `docs:read`; override it with
+default scope is `api.graphql`, matching the Documentation Agent's advertised
+OAuth security requirement; override it with
 `GOOGLE_MARKETPLACE_AUTHORIZATION_SCOPE` or `config.json`.
 
 The SSO redirect page may show an OAuth exchange error. Copy the `code` query

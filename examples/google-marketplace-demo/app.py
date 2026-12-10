@@ -30,7 +30,7 @@ DEFAULT_GMA_AUTHORIZATION_URL = (
     "https://sso.stage.redhat.com/auth/realms/redhat-external/"
     "protocol/openid-connect/auth"
 )
-DEFAULT_AUTHORIZATION_SCOPE = "docs:read"
+DEFAULT_AUTHORIZATION_SCOPE = "api.graphql"
 DEFAULT_REDIRECT_URI = "https://vertexaisearch.cloud.google.com/oauth-redirect"
 DEFAULT_CLIENT_NAME_PREFIX = "documentation-agent-demo-"
 MAX_GMA_TENANT_NAME = 50
