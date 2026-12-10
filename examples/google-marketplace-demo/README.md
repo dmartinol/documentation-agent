@@ -163,6 +163,25 @@ endpoint, avoiding the CORS workaround used by the historical static Lightspeed
 demo. The exchanged access token is held in browser memory and inserted into the
 A2A request; no token or authorization code is written to disk or logged.
 
+## Check and remove demo clients
+
+Use `scripts/check_clients.sh` to list clients whose SSO display name starts
+with `client_name_prefix` from `examples/google-marketplace-demo/config.json`
+(it falls back to `config.example.json` if the local file is absent):
+
+```sh
+./scripts/check_clients.sh .env.stage
+```
+
+The script reads `gma_client_id`, `gma_client_secret`, `gma_token_url`,
+`gma_api_url`, `gma_org_id`, and `client_name_prefix` from the demo config. An
+optional env file may override the GMA API URL, token URL, and organization ID;
+OAuth credentials always come from the config file. It requests a
+client-credentials token with scope `api.iam.clients.gma` and lists only clients
+whose name starts with the configured prefix. The script prompts for client
+numbers to delete; press Enter or `q` to leave them untouched. Deletion requires
+typing `DELETE`; credentials and access tokens are not printed.
+
 If the remote agent returns HTTP 503 during the A2A step while Red Hat SSO
 introspection returns HTTP 401, the dynamically issued caller token is not the
 failure point. The agent's introspection client (`A2A_AUTH_CLIENT_ID` and
