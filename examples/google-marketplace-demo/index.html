@@ -87,12 +87,12 @@
           <button id="copy-authorization-url" type="button">Copy URL</button>
         </div>
         <h3>Step B: Exchange code for token</h3>
-        <label for="authorization-code">Authorization code</label>
+        <label for="authorization-code">Callback URL or authorization code</label>
         <input
           id="authorization-code"
           type="password"
           autocomplete="off"
-          placeholder="Paste the code from the redirect URL"
+          placeholder="Paste the full callback URL or its code parameter"
         />
         <p id="token-status"></p>
       </section>
@@ -283,9 +283,15 @@
 
       elements.tokenButton.addEventListener("click", () =>
         run(elements.tokenButton, async () => {
+          const code = extractAuthorizationCode(elements.authorizationCode.value);
+          if (!code) {
+            throw new Error(
+              "No authorization code was found. Paste the full callback URL."
+            );
+          }
           const result = await post("/api/token", {
             orderId: state.order.orderId,
-            code: elements.authorizationCode.value,
+            code,
             client_id: state.client.client_id,
             client_secret: state.client.client_secret,
           });
@@ -384,6 +390,21 @@
         url.searchParams.set("response_type", "code");
         url.searchParams.set("scope", activeConfig.authorizationScope);
         return url.toString();
+      }
+
+      function extractAuthorizationCode(value) {
+        const trimmed = value.trim();
+        if (!trimmed) {
+          return "";
+        }
+        try {
+          const callbackUrl = trimmed.startsWith("/")
+            ? new URL(trimmed, window.location.origin)
+            : new URL(trimmed);
+          return callbackUrl.searchParams.get("code")?.trim() ?? "";
+        } catch (_) {
+          return trimmed;
+        }
       }
     </script>
   </body>

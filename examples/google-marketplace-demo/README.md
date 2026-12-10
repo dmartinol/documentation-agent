@@ -129,12 +129,18 @@ default scope is `api.graphql`, matching the Documentation Agent's advertised
 OAuth security requirement; override it with
 `GOOGLE_MARKETPLACE_AUTHORIZATION_SCOPE` or `config.json`.
 
-The SSO redirect page may show an OAuth exchange error. Copy the `code` query
-parameter from the final browser URL, paste it into the UI, and the local
-Python server exchanges it at the configured token endpoint. This avoids the
-CORS workaround used by the historical static Lightspeed demo. The exchanged
-access token is held in browser memory and inserted into the A2A request;
-no token or authorization code is written to disk or logged.
+The SSO redirect page may show an OAuth exchange error. Copy the entire final
+browser URL and paste it into the UI; the UI extracts the `code` query parameter
+for you. The local Python server exchanges the code at the configured token
+endpoint, avoiding the CORS workaround used by the historical static Lightspeed
+demo. The exchanged access token is held in browser memory and inserted into the
+A2A request; no token or authorization code is written to disk or logged.
+
+If the remote agent returns HTTP 503 during the A2A step while Red Hat SSO
+introspection returns HTTP 401, the dynamically issued caller token is not the
+failure point. The agent's introspection client (`A2A_AUTH_CLIENT_ID` and
+`A2A_AUTH_CLIENT_SECRET`) is being rejected by SSO and must be corrected in the
+agent deployment.
 
 ## Persistence and cleanup
 
