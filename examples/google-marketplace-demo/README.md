@@ -34,6 +34,9 @@ The UI steps are:
 5. Build and send an A2A `message/send` JSON-RPC request.
 6. Cancel the simulated order and clear local state.
 
+The A2A panel shows `Running…`, `Completed`, or `Failed` while the request is
+executed; the response is rendered in the panel’s output box.
+
 Outside GMA mode, the bearer-token field is intended for an access token you
 already have.
 

@@ -100,7 +100,15 @@
       <section class="panel">
         <div class="panel-header">
           <h2>5. Send A2A request</h2>
-          <button id="send-button" type="button" disabled>Send request</button>
+          <div class="request-controls">
+            <span
+              id="send-status"
+              class="request-status"
+              role="status"
+              aria-live="polite"
+            >Not run</span>
+            <button id="send-button" type="button" disabled>Send request</button>
+          </div>
         </div>
         <label for="query">Question</label>
         <input
@@ -164,6 +172,7 @@
         authorizationCode: document.querySelector("#authorization-code"),
         tokenStatus: document.querySelector("#token-status"),
         send: document.querySelector("#send-button"),
+        sendStatus: document.querySelector("#send-status"),
         sendOutput: document.querySelector("#send-output"),
         query: document.querySelector("#query"),
         accessToken: document.querySelector("#access-token"),
@@ -235,9 +244,15 @@
 
       async function run(button, action) {
         setBusy(button, true);
+        if (button === elements.send) {
+          setSendStatus("Running…", "running");
+        }
         try {
           await action();
         } catch (error) {
+          if (button === elements.send) {
+            setSendStatus("Failed", "failed");
+          }
           alert(error.message);
         } finally {
           refreshDependentButtons();
@@ -317,6 +332,7 @@
             headers
           );
           elements.sendOutput.textContent = render(result.a2aResponse);
+          setSendStatus("Completed", "completed");
         })
       );
 
@@ -336,6 +352,7 @@
           elements.authorizationCode.value = "";
           elements.tokenStatus.textContent = "";
           elements.sendOutput.textContent = "Cleared";
+          setSendStatus("Not run");
           elements.accessToken.value = "";
           elements.cleanupOutput.textContent = render(result);
         })
@@ -404,6 +421,18 @@
           return callbackUrl.searchParams.get("code")?.trim() ?? "";
         } catch (_) {
           return trimmed;
+        }
+      }
+
+      function setSendStatus(text, state = "") {
+        elements.sendStatus.textContent = text;
+        elements.sendStatus.classList.remove(
+          "running",
+          "completed",
+          "failed"
+        );
+        if (state) {
+          elements.sendStatus.classList.add(state);
         }
       }
     </script>

@@ -77,6 +77,38 @@ h2 {
   margin-bottom: 8px;
 }
 
+.request-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.request-status {
+  min-width: 86px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e8eaee;
+  color: #575d6b;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.request-status.running {
+  background: #fff4d6;
+  color: #8a5b00;
+}
+
+.request-status.completed {
+  background: #dff5e4;
+  color: #226b35;
+}
+
+.request-status.failed {
+  background: #fde3e6;
+  color: #a12633;
+}
+
 dl {
   margin: 0;
 }
