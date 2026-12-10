@@ -1,0 +1,657 @@
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import threading
+import time
+import uuid
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
+
+EXAMPLE_DIR = Path(__file__).resolve().parent
+DEFAULT_AGENT_BASE_URL = "http://127.0.0.1:8081"
+DEFAULT_A2A_ENDPOINT = "/a2a"
+DEFAULT_DCR_HANDLER_URL = "/dcr"
+DEFAULT_GMA_API_URL = (
+    "https://sso.stage.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1"
+)
+DEFAULT_GMA_TOKEN_URL = (
+    "https://sso.stage.redhat.com/auth/realms/redhat-external/"
+    "protocol/openid-connect/token"
+)
+DEFAULT_REDIRECT_URI = "https://vertexaisearch.cloud.google.com/oauth-redirect"
+DEFAULT_CLIENT_NAME_PREFIX = "documentation-agent-demo-"
+GMA_ADMIN_SCOPE = "api.iam.clients.gma"
+LOCAL_ADDRESS = "127.0.0.1"
+MAX_REQUEST_BYTES = 64 * 1024
+
+
+@dataclass(frozen=True)
+class DemoConfig:
+    agent_base_url: str
+    a2a_endpoint: str
+    dcr_handler_url: str
+    dcr_provider: str
+    gma_token_url: str
+    gma_client_id: str
+    gma_client_secret: str = field(repr=False, compare=False)
+    redirect_uri: str
+    client_name_prefix: str
+    request_timeout: float
+
+    @classmethod
+    def from_env(
+        cls,
+        env: Mapping[str, str] | None = None,
+        config_path: Path | None = None,
+    ) -> DemoConfig:
+        environment = os.environ if env is None else env
+        path = config_path or EXAMPLE_DIR / "config.json"
+        file_config = _read_config_file(path) if path.exists() else {}
+
+        agent_base_url = (
+            environment.get("GOOGLE_MARKETPLACE_AGENT_URL")
+            or file_config.get("agent_base_url")
+            or DEFAULT_AGENT_BASE_URL
+        )
+        a2a_endpoint = (
+            environment.get("GOOGLE_MARKETPLACE_A2A_ENDPOINT")
+            or file_config.get("a2a_endpoint")
+            or DEFAULT_A2A_ENDPOINT
+        )
+        dcr_handler_url = (
+            environment.get("GOOGLE_MARKETPLACE_DCR_URL")
+            or file_config.get("dcr_handler_url")
+            or DEFAULT_DCR_HANDLER_URL
+        )
+        dcr_provider = (
+            environment.get("GOOGLE_MARKETPLACE_DCR_PROVIDER")
+            or file_config.get("dcr_provider")
+            or ""
+        )
+        gma_token_url = (
+            environment.get("GOOGLE_MARKETPLACE_GMA_TOKEN_URL")
+            or file_config.get("gma_token_url")
+            or DEFAULT_GMA_TOKEN_URL
+        )
+        redirect_uri = (
+            environment.get("GOOGLE_MARKETPLACE_REDIRECT_URI")
+            or file_config.get("redirect_uri")
+            or DEFAULT_REDIRECT_URI
+        )
+        client_name_prefix = (
+            environment.get("GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX")
+            or file_config.get("client_name_prefix")
+            or DEFAULT_CLIENT_NAME_PREFIX
+        )
+        file_gma_client_id = _config_text(file_config, "gma_client_id")
+        file_gma_client_secret = _config_text(file_config, "gma_client_secret")
+        timeout = float(
+            environment.get("GOOGLE_MARKETPLACE_REQUEST_TIMEOUT", "15")
+        )
+
+        agent_base_url = _normalize_url(agent_base_url)
+        a2a_endpoint = _normalize_path(a2a_endpoint)
+        if _is_local_dcr_url(dcr_handler_url):
+            dcr_handler_url = _normalize_path(dcr_handler_url)
+        else:
+            dcr_handler_url = _normalize_url(dcr_handler_url)
+
+        if not dcr_provider:
+            if _is_local_dcr_url(dcr_handler_url):
+                dcr_provider = "mock"
+            elif _is_gma_url(dcr_handler_url):
+                dcr_provider = "gma"
+            else:
+                dcr_provider = "rfc"
+        dcr_provider = dcr_provider.lower()
+        if dcr_provider not in {"mock", "gma", "rfc"}:
+            raise ValueError(
+                "GOOGLE_MARKETPLACE_DCR_PROVIDER must be mock, gma, or rfc"
+            )
+        if dcr_provider == "mock" and not _is_local_dcr_url(dcr_handler_url):
+            raise ValueError("Mock DCR requires a local path such as /dcr")
+        if dcr_provider == "gma" and _is_local_dcr_url(dcr_handler_url):
+            dcr_handler_url = DEFAULT_GMA_API_URL
+
+        if timeout <= 0:
+            raise ValueError("GOOGLE_MARKETPLACE_REQUEST_TIMEOUT must be positive")
+        return cls(
+            agent_base_url=agent_base_url,
+            a2a_endpoint=a2a_endpoint,
+            dcr_handler_url=dcr_handler_url,
+            dcr_provider=dcr_provider,
+            gma_token_url=_normalize_url(gma_token_url),
+            gma_client_id=(
+                environment.get("GOOGLE_MARKETPLACE_GMA_CLIENT_ID")
+                or file_gma_client_id
+            ),
+            gma_client_secret=environment.get(
+                "GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET"
+            )
+            or file_gma_client_secret,
+            redirect_uri=_normalize_url(redirect_uri),
+            client_name_prefix=client_name_prefix,
+            request_timeout=timeout,
+        )
+
+    @property
+    def is_mock_dcr(self) -> bool:
+        return self.dcr_provider == "mock"
+
+    @property
+    def has_gma_credentials(self) -> bool:
+        return bool(self.gma_client_id and self.gma_client_secret)
+
+    @property
+    def agent_card_url(self) -> str:
+        return f"{self.agent_base_url}/.well-known/agent.json"
+
+    @property
+    def message_send_url(self) -> str:
+        return f"{self.agent_base_url}{self.a2a_endpoint}"
+
+
+@dataclass
+class DemoState:
+    order: dict[str, Any] | None = None
+    lock: threading.Lock = field(
+        default_factory=threading.Lock, init=False, repr=False, compare=False
+    )
+
+    def create_order(self) -> dict[str, Any]:
+        order_id = f"gmarket-order-{uuid.uuid4()}"
+        order = {
+            "orderId": order_id,
+            "planId": "documentation-agent-demo-plan",
+            "entitlementId": f"entitlement-{uuid.uuid4()}",
+            "status": "active",
+            "createdAt": _utc_timestamp(),
+        }
+        with self.lock:
+            self.order = order
+        return dict(order)
+
+    def cancel_order(self, order_id: str | None = None) -> dict[str, Any] | None:
+        with self.lock:
+            order = self.order
+            if order is None:
+                return None
+            if order_id is not None and order.get("orderId") != order_id:
+                return None
+            canceled = dict(order)
+            canceled["status"] = "canceled"
+            canceled["canceledAt"] = _utc_timestamp()
+            self.order = None
+        return canceled
+
+
+class DemoServerError(Exception):
+    def __init__(self, message: str, status: int = 502) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def build_rfc_dcr_request(order: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "client_name": "Documentation Agent Google Marketplace Demo",
+        "redirect_uris": ["http://127.0.0.1:8000/oauth/callback"],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "response_types": ["code"],
+        "token_endpoint_auth_method": "client_secret_basic",
+        "scope": "docs:read",
+        "marketplace_order_id": order["orderId"],
+    }
+
+
+def build_gma_registration(
+    order: Mapping[str, Any],
+    *,
+    redirect_uri: str,
+    client_name_prefix: str,
+) -> dict[str, Any]:
+    order_id = order["orderId"]
+    return {
+        "name": f"{client_name_prefix}{order_id}",
+        "orgId": order_id,
+        "redirectUris": [redirect_uri],
+    }
+
+
+def build_gma_token_request(
+    *, client_id: str, client_secret: str
+) -> dict[str, str]:
+    return {
+        "grant_type": "client_credentials",
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "scope": GMA_ADMIN_SCOPE,
+    }
+
+
+def build_mock_dcr_response(order: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "client_id": f"demo-client-{uuid.uuid4()}",
+        "client_secret": secrets.token_urlsafe(32),
+        "client_id_issued_at": int(time.time()),
+        "client_secret_expires_at": 0,
+        "client_name": "Documentation Agent Google Marketplace Demo",
+        "marketplace_order_id": order["orderId"],
+        "registration_access_token": None,
+    }
+
+
+def build_message_send_request(query: str) -> dict[str, Any]:
+    message_id = str(uuid.uuid4())
+    return {
+        "jsonrpc": "2.0",
+        "id": message_id,
+        "method": "message/send",
+        "params": {
+            "message": {
+                "kind": "message",
+                "role": "user",
+                "messageId": message_id,
+                "parts": [{"kind": "text", "text": query}],
+            }
+        },
+    }
+
+
+def upstream_json(
+    url: str,
+    *,
+    method: str,
+    payload: Mapping[str, Any] | None = None,
+    authorization: str | None = None,
+    timeout: float,
+) -> dict[str, Any]:
+    headers = {"Accept": "application/json"}
+    body = None
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    if authorization:
+        headers["Authorization"] = authorization
+
+    request = Request(url, data=body, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            response_body = response.read(MAX_REQUEST_BYTES + 1)
+            if len(response_body) > MAX_REQUEST_BYTES:
+                raise DemoServerError("Upstream response is too large")
+            content_type = response.headers.get_content_type()
+            if content_type != "application/json":
+                raise DemoServerError("Upstream did not return JSON")
+            return _decode_json(response_body)
+    except HTTPError as error:
+        detail = _upstream_error_detail(error)
+        raise DemoServerError(
+            f"Upstream returned HTTP {error.code}: {detail}", status=502
+        ) from error
+    except (URLError, TimeoutError) as error:
+        raise DemoServerError(f"Could not reach upstream: {error}") from error
+
+
+def register_gma_client(
+    config: DemoConfig, order: Mapping[str, Any]
+) -> dict[str, Any]:
+    if not config.gma_client_id or not config.gma_client_secret:
+        raise DemoServerError(
+            "GMA mode requires GOOGLE_MARKETPLACE_GMA_CLIENT_ID and "
+            "GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET",
+            status=400,
+        )
+
+    token_payload = build_gma_token_request(
+        client_id=config.gma_client_id,
+        client_secret=config.gma_client_secret,
+    )
+    token_response = upstream_form_json(
+        config.gma_token_url,
+        payload=token_payload,
+        timeout=config.request_timeout,
+    )
+    access_token = token_response.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        raise DemoServerError("GMA token response did not contain an access token")
+
+    registration = build_gma_registration(
+        order,
+        redirect_uri=config.redirect_uri,
+        client_name_prefix=config.client_name_prefix,
+    )
+    response = upstream_json(
+        config.dcr_handler_url,
+        method="POST",
+        payload=registration,
+        authorization=f"Bearer {access_token}",
+        timeout=config.request_timeout,
+    )
+    return normalize_gma_response(response, order)
+
+
+def normalize_gma_response(
+    response: Mapping[str, Any], order: Mapping[str, Any]
+) -> dict[str, Any]:
+    client_id = response.get("clientId")
+    client_secret = response.get("secret")
+    if not isinstance(client_id, str) or not client_id:
+        raise DemoServerError("GMA response did not contain clientId")
+    if not isinstance(client_secret, str) or not client_secret:
+        raise DemoServerError("GMA response did not contain secret")
+    return {
+        "provider": "gma",
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "name": response.get("name", f"documentation-agent-demo-{order['orderId']}"),
+        "marketplace_order_id": order["orderId"],
+    }
+
+
+def upstream_form_json(
+    url: str,
+    *,
+    payload: Mapping[str, str],
+    timeout: float,
+) -> dict[str, Any]:
+    body = urlencode(payload).encode("utf-8")
+    request = Request(
+        url,
+        data=body,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/x-www-form-urlencoded",
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            response_body = response.read(MAX_REQUEST_BYTES + 1)
+            if len(response_body) > MAX_REQUEST_BYTES:
+                raise DemoServerError("Upstream response is too large")
+            if response.headers.get_content_type() != "application/json":
+                raise DemoServerError("Upstream did not return JSON")
+            return _decode_json(response_body)
+    except HTTPError as error:
+        detail = _upstream_error_detail(error)
+        raise DemoServerError(
+            f"Upstream returned HTTP {error.code}: {detail}", status=502
+        ) from error
+    except (URLError, TimeoutError) as error:
+        raise DemoServerError(f"Could not reach upstream: {error}") from error
+
+
+class DemoRequestHandler(BaseHTTPRequestHandler):
+    server_version = "GoogleMarketplaceDemo/1.0"
+
+    @property
+    def demo_state(self) -> DemoState:
+        return self.server.demo_state
+
+    @property
+    def demo_config(self) -> DemoConfig:
+        return self.server.demo_config
+
+    def do_GET(self) -> None:
+        if self.path in {"", "/", "/index.html"}:
+            self._serve_file("index.html", "text/html; charset=utf-8")
+        elif self.path == "/styles.css":
+            self._serve_file("styles.css", "text/css; charset=utf-8")
+        elif self.path == "/config":
+            self._send_json(
+                {
+                    "agentBaseURL": self.demo_config.agent_base_url,
+                    "a2aEndpoint": self.demo_config.a2a_endpoint,
+                    "dcrProvider": self.demo_config.dcr_provider,
+                    "dcrEndpoint": self.demo_config.dcr_handler_url,
+                    "dcrMode": {
+                        "mock": "local mock",
+                        "gma": "Red Hat SSO GMA",
+                        "rfc": "remote RFC DCR",
+                    }[self.demo_config.dcr_provider],
+                    "gmaCredentialsConfigured": (
+                        self.demo_config.has_gma_credentials
+                    ),
+                }
+            )
+        elif self.path == "/health":
+            self._send_json({"status": "healthy"})
+        else:
+            self._send_json({"error": "not found"}, status=404)
+
+    def do_POST(self) -> None:
+        routes = {
+            "/api/discover": self._handle_discover,
+            "/api/order": self._handle_order,
+            "/api/dcr": self._handle_dcr,
+            "/api/message/send": self._handle_message_send,
+            "/api/cleanup": self._handle_cleanup,
+            "/dcr": self._handle_local_dcr,
+        }
+        handler = routes.get(urlparse(self.path).path)
+        if handler is None:
+            self._send_json({"error": "not found"}, status=404)
+            return
+        try:
+            handler()
+        except DemoServerError as error:
+            self._send_json({"error": str(error)}, status=error.status)
+        except (KeyError, TypeError, ValueError) as error:
+            self._send_json({"error": f"Invalid request: {error}"}, status=400)
+
+    def log_message(self, format: str, *args: Any) -> None:
+        print(f"{self.address_string()} {self.command} {self.path}", flush=True)
+
+    def _handle_discover(self) -> None:
+        card = upstream_json(
+            self.demo_config.agent_card_url,
+            method="GET",
+            timeout=self.demo_config.request_timeout,
+        )
+        self._send_json({"agentCard": card})
+
+    def _handle_order(self) -> None:
+        self._read_json(require_empty=True)
+        self._send_json({"order": self.demo_state.create_order()})
+
+    def _handle_dcr(self) -> None:
+        payload = self._read_json()
+        order_id = payload.get("orderId")
+        with self.demo_state.lock:
+            order = self.demo_state.order
+            if order is None or order.get("orderId") != order_id:
+                raise DemoServerError("Create and select an order first", status=400)
+            order_copy = dict(order)
+
+        if self.demo_config.is_mock_dcr:
+            response = build_mock_dcr_response(order_copy)
+        elif self.demo_config.dcr_provider == "gma":
+            response = register_gma_client(self.demo_config, order_copy)
+        else:
+            response = upstream_json(
+                self.demo_config.dcr_handler_url,
+                method="POST",
+                payload=build_rfc_dcr_request(order_copy),
+                timeout=self.demo_config.request_timeout,
+            )
+        self._send_json({"client": response})
+
+    def _handle_local_dcr(self) -> None:
+        registration = self._read_json()
+        order_id = registration.get("marketplace_order_id")
+        if not isinstance(order_id, str) or not order_id:
+            raise ValueError("marketplace_order_id is required")
+        response = build_mock_dcr_response({"orderId": order_id})
+        self._send_json(response, status=201)
+
+    def _handle_message_send(self) -> None:
+        payload = self._read_json()
+        query = payload.get("query")
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError("query must be a non-empty string")
+        authorization = None
+        authorization_header = self.headers.get("Authorization")
+        if authorization_header:
+            authorization = authorization_header
+
+        response = upstream_json(
+            self.demo_config.message_send_url,
+            method="POST",
+            payload=build_message_send_request(query.strip()),
+            authorization=authorization,
+            timeout=self.demo_config.request_timeout,
+        )
+        self._send_json({"a2aResponse": response})
+
+    def _handle_cleanup(self) -> None:
+        payload = self._read_json()
+        order_id = payload.get("orderId")
+        canceled = self.demo_state.cancel_order(order_id)
+        self._send_json(
+            {
+                "canceledOrder": canceled,
+                "clientDeletion": "simulated; not supported by the DCR endpoint",
+            }
+        )
+
+    def _read_json(
+        self, require_empty: bool = False
+    ) -> dict[str, Any] | Mapping[str, Any]:
+        content_length = int(self.headers.get("Content-Length", "0"))
+        if content_length > MAX_REQUEST_BYTES:
+            raise DemoServerError("request body is too large", status=413)
+        if require_empty and content_length:
+            raise ValueError("request body must be empty")
+        if content_length == 0:
+            return {}
+        body = self.rfile.read(content_length)
+        value = _decode_json(body)
+        if not isinstance(value, dict):
+            raise TypeError("JSON body must be an object")
+        return value
+
+    def _serve_file(self, filename: str, content_type: str) -> None:
+        file_path = EXAMPLE_DIR / filename
+        try:
+            content = file_path.read_bytes()
+        except OSError as error:
+            self._send_json({"error": "UI file is unavailable"}, status=500)
+            raise DemoServerError("UI file is unavailable", status=500) from error
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def _send_json(self, payload: Mapping[str, Any], status: int = 200) -> None:
+        body = json.dumps(payload, indent=2).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def _read_config_file(path: Path) -> dict[str, Any]:
+    try:
+        value = _decode_json(path.read_text(encoding="utf-8").encode("utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"Invalid config file {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise TypeError(f"Config file {path} must contain a JSON object")
+    return value
+
+
+def _config_text(config: Mapping[str, Any], key: str) -> str:
+    value = config.get(key)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise TypeError(f"Config value {key} must be a string")
+    return value.strip()
+
+
+def _decode_json(body: bytes | str) -> Any:
+    try:
+        return json.loads(body)
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise DemoServerError("Response is not valid JSON", status=502) from error
+
+
+def _normalize_url(value: str) -> str:
+    if not value:
+        raise ValueError("URL cannot be empty")
+    parsed = urlparse(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError(f"Invalid HTTP(S) URL: {value}")
+    if parsed.username or parsed.password:
+        raise ValueError("URLs may not contain credentials")
+    return value.rstrip("/")
+
+
+def _normalize_path(value: str) -> str:
+    if not value.startswith("/"):
+        raise ValueError(f"Endpoint must start with /: {value}")
+    if value != "/" and value.endswith("/"):
+        value = value.rstrip("/")
+    return value
+
+
+def _is_local_dcr_url(value: str) -> bool:
+    return not value or value.startswith("/")
+
+
+def _is_gma_url(value: str) -> bool:
+    return urlparse(value).path.rstrip("/").endswith("/apis/beta/acs/v1")
+
+
+def _utc_timestamp() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _upstream_error_detail(error: HTTPError) -> str:
+    try:
+        body = error.read(MAX_REQUEST_BYTES)
+        detail = json.loads(body)
+        if isinstance(detail, dict):
+            message = detail.get("detail") or detail.get("error")
+            if isinstance(message, str):
+                return message
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        pass
+    return error.reason or "no details"
+
+
+def main() -> None:
+    config = DemoConfig.from_env()
+    port = int(os.environ.get("GOOGLE_MARKETPLACE_DEMO_PORT", "8000"))
+    server = ThreadingHTTPServer((LOCAL_ADDRESS, port), DemoRequestHandler)
+    server.demo_config = config
+    server.demo_state = DemoState()
+    print(f"Google Marketplace demo UI: http://{LOCAL_ADDRESS}:{port}")
+    print(f"A2A agent base URL: {config.agent_base_url}")
+    print(
+        "DCR mode: "
+        + ("local mock (/dcr)" if config.is_mock_dcr else config.dcr_handler_url)
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

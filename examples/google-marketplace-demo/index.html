@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Google Marketplace Documentation Agent Demo</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Local demo only</p>
+        <h1>Google Marketplace Documentation Agent</h1>
+        <p>
+          Simulate an order, register an OAuth client, discover an A2A agent, and
+          send one documentation request. Nothing is written to disk.
+        </p>
+      </header>
+
+      <section id="configuration" class="panel">
+        <h2>Configuration</h2>
+        <dl>
+          <div><dt>Agent base URL</dt><dd id="agent-url">Loading…</dd></div>
+          <div><dt>A2A endpoint</dt><dd id="a2a-endpoint">Loading…</dd></div>
+          <div><dt>DCR provider</dt><dd id="dcr-provider">Loading…</dd></div>
+          <div><dt>DCR endpoint</dt><dd id="dcr-endpoint">Loading…</dd></div>
+          <div><dt>DCR mode</dt><dd id="dcr-mode">Loading…</dd></div>
+          <div><dt>GMA credentials</dt><dd id="gma-credentials">Loading…</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>1. Discover agent</h2>
+          <button id="discover-button" type="button">Discover</button>
+        </div>
+        <p>Fetches <code>/.well-known/agent.json</code> through the local proxy.</p>
+        <pre id="discovery-output" class="output">Not run</pre>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>2. Create simulated order</h2>
+          <button id="order-button" type="button">Create order</button>
+        </div>
+        <p>The order is generated locally; no Google Marketplace API is called.</p>
+        <pre id="order-output" class="output">Not run</pre>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>
+            3. Register OAuth client
+            <span id="dcr-provider-label" class="provider-label">Loading…</span>
+          </h2>
+          <button id="dcr-button" type="button" disabled>Register client</button>
+        </div>
+        <p id="dcr-provider-description">Loading active DCR provider…</p>
+        <div id="credentials" class="credentials" hidden>
+          <label>Client ID <output id="client-id"></output></label>
+          <label>Client secret <output id="client-secret"></output></label>
+        </div>
+        <pre id="dcr-output" class="output">Not run</pre>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>4. Send A2A request</h2>
+          <button id="send-button" type="button" disabled>Send request</button>
+        </div>
+        <label for="query">Question</label>
+        <input
+          id="query"
+          type="text"
+          value="What is a Kubernetes route?"
+          autocomplete="off"
+        />
+        <label for="access-token">
+          Optional bearer token
+          <span class="hint">Leave empty for a development agent with auth disabled.</span>
+        </label>
+        <input id="access-token" type="password" autocomplete="off" />
+        <pre id="send-output" class="output">Not run</pre>
+      </section>
+
+      <section class="panel danger">
+        <div class="panel-header">
+          <h2>5. Clean up</h2>
+          <button id="cleanup-button" type="button" disabled>Cancel and clear</button>
+        </div>
+        <p>
+          Cancels the simulated order and clears browser state. OAuth client
+          deletion is not implemented by the current DCR endpoint.
+        </p>
+        <pre id="cleanup-output" class="output">Not run</pre>
+      </section>
+    </main>
+
+    <script>
+      const state = {
+        order: null,
+        client: null,
+      };
+
+      const elements = {
+        agentUrl: document.querySelector("#agent-url"),
+        a2aEndpoint: document.querySelector("#a2a-endpoint"),
+        dcrProvider: document.querySelector("#dcr-provider"),
+        dcrEndpoint: document.querySelector("#dcr-endpoint"),
+        dcrMode: document.querySelector("#dcr-mode"),
+        dcrProviderLabel: document.querySelector("#dcr-provider-label"),
+        dcrProviderDescription: document.querySelector("#dcr-provider-description"),
+        gmaCredentials: document.querySelector("#gma-credentials"),
+        discover: document.querySelector("#discover-button"),
+        discoveryOutput: document.querySelector("#discovery-output"),
+        order: document.querySelector("#order-button"),
+        orderOutput: document.querySelector("#order-output"),
+        dcr: document.querySelector("#dcr-button"),
+        dcrOutput: document.querySelector("#dcr-output"),
+        credentials: document.querySelector("#credentials"),
+        clientId: document.querySelector("#client-id"),
+        clientSecret: document.querySelector("#client-secret"),
+        send: document.querySelector("#send-button"),
+        sendOutput: document.querySelector("#send-output"),
+        query: document.querySelector("#query"),
+        accessToken: document.querySelector("#access-token"),
+        cleanup: document.querySelector("#cleanup-button"),
+        cleanupOutput: document.querySelector("#cleanup-output"),
+      };
+
+      function render(value) {
+        return JSON.stringify(value, null, 2);
+      }
+
+      function renderDcrProvider(config) {
+        elements.dcrProviderLabel.textContent = `(${config.dcrProvider})`;
+        if (config.dcrProvider === "mock") {
+          elements.dcrProviderDescription.textContent =
+            `Using the local mock provider at ${config.dcrEndpoint}. ` +
+            "It returns generated credentials and does not contact Red Hat SSO.";
+        } else if (config.dcrProvider === "gma") {
+          const credentialStatus = config.gmaCredentialsConfigured
+            ? "GMA credentials are configured"
+            : "GMA credentials are missing";
+          elements.dcrProviderDescription.textContent =
+            `Using the Red Hat SSO GMA provider at ${config.dcrEndpoint}. ` +
+            `${credentialStatus}. This provider creates an OAuth tenant for ` +
+            "the simulated Marketplace order.";
+        } else {
+          elements.dcrProviderDescription.textContent =
+            `Using the RFC DCR provider at ${config.dcrEndpoint}.`;
+        }
+      }
+
+      async function post(path, body = null, headers = {}) {
+        const request = {
+          method: "POST",
+          headers: { ...headers },
+        };
+        if (body !== null) {
+          request.headers["Content-Type"] = "application/json";
+          request.body = JSON.stringify(body);
+        }
+        const response = await fetch(path, request);
+        const payload = await response.json().catch(() => ({ error: "invalid JSON" }));
+        if (!response.ok) {
+          throw new Error(payload.error || `HTTP ${response.status}`);
+        }
+        return payload;
+      }
+
+      function setBusy(button, busy) {
+        button.disabled = busy || (button === elements.dcr && !state.order) ||
+          (button === elements.send && !state.order) ||
+          (button === elements.cleanup && !state.order);
+      }
+
+      function refreshDependentButtons() {
+        [elements.dcr, elements.send, elements.cleanup].forEach((button) => {
+          setBusy(button, false);
+        });
+      }
+
+      async function run(button, action) {
+        setBusy(button, true);
+        try {
+          await action();
+        } catch (error) {
+          alert(error.message);
+        } finally {
+          refreshDependentButtons();
+          setBusy(button, false);
+        }
+      }
+
+      elements.discover.addEventListener("click", () =>
+        run(elements.discover, async () => {
+          const result = await post("/api/discover");
+          elements.discoveryOutput.textContent = render(result.agentCard);
+        })
+      );
+
+      elements.order.addEventListener("click", () =>
+        run(elements.order, async () => {
+          const result = await post("/api/order");
+          state.order = result.order;
+          elements.orderOutput.textContent = render(state.order);
+          elements.discoveryOutput.textContent =
+            elements.discoveryOutput.textContent === "Not run"
+              ? "Discovery has not been run."
+              : elements.discoveryOutput.textContent;
+        })
+      );
+
+      elements.dcr.addEventListener("click", () =>
+        run(elements.dcr, async () => {
+          const result = await post("/api/dcr", { orderId: state.order.orderId });
+          state.client = result.client;
+          elements.clientId.textContent = state.client.client_id || "(not returned)";
+          elements.clientSecret.textContent =
+            state.client.client_secret || "(not returned)";
+          elements.credentials.hidden = false;
+          elements.dcrOutput.textContent = render(state.client);
+        })
+      );
+
+      elements.send.addEventListener("click", () =>
+        run(elements.send, async () => {
+          const headers = {};
+          if (elements.accessToken.value) {
+            headers.Authorization = `Bearer ${elements.accessToken.value}`;
+          }
+          const result = await post(
+            "/api/message/send",
+            { query: elements.query.value },
+            headers
+          );
+          elements.sendOutput.textContent = render(result.a2aResponse);
+        })
+      );
+
+      elements.cleanup.addEventListener("click", () =>
+        run(elements.cleanup, async () => {
+          const result = await post("/api/cleanup", {
+            orderId: state.order.orderId,
+          });
+          state.order = null;
+          state.client = null;
+          elements.credentials.hidden = true;
+          elements.clientId.textContent = "";
+          elements.clientSecret.textContent = "";
+          elements.orderOutput.textContent = "Cleared";
+          elements.dcrOutput.textContent = "Cleared";
+          elements.sendOutput.textContent = "Cleared";
+          elements.accessToken.value = "";
+          elements.cleanupOutput.textContent = render(result);
+        })
+      );
+
+      fetch("/config")
+        .then((response) => response.json())
+        .then((config) => {
+          elements.agentUrl.textContent = config.agentBaseURL;
+          elements.a2aEndpoint.textContent = config.a2aEndpoint;
+          elements.dcrProvider.textContent = config.dcrProvider;
+          elements.dcrEndpoint.textContent = config.dcrEndpoint;
+          elements.dcrMode.textContent = config.dcrMode;
+          elements.gmaCredentials.textContent = config.gmaCredentialsConfigured
+            ? "configured"
+            : "not configured";
+          renderDcrProvider(config);
+        })
+        .catch(() => {
+          elements.agentUrl.textContent = "unavailable";
+          elements.a2aEndpoint.textContent = "unavailable";
+          elements.dcrProvider.textContent = "unavailable";
+          elements.dcrEndpoint.textContent = "unavailable";
+          elements.dcrMode.textContent = "unavailable";
+          elements.gmaCredentials.textContent = "unavailable";
+          elements.dcrProviderLabel.textContent = "(unavailable)";
+          elements.dcrProviderDescription.textContent =
+            "Could not load the active DCR provider.";
+        });
+    </script>
+  </body>
+</html>

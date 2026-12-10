@@ -1,0 +1,133 @@
+# Google Marketplace demo UI
+
+This is an isolated, local-only example for exercising a simulated Google
+Marketplace order and Dynamic Client Registration (DCR) flow before calling a
+remote A2A Documentation Agent. It does not call Google, use production
+credentials, import Google-specific code, or modify the Documentation Agent
+runtime.
+
+## Run
+
+Start the demo:
+
+```sh
+uv run python examples/google-marketplace-demo/app.py
+```
+
+Open <http://127.0.0.1:8000>. The server binds only to `127.0.0.1`.
+
+By default, the demo expects an A2A agent base URL at
+`http://127.0.0.1:8081` and sends requests to its `/a2a` endpoint. It uses the
+local mock DCR endpoint at `/dcr`, so no real Google or OAuth credentials are
+required. The default agent is convenient for running the runtime locally; use
+any remote A2A agent by overriding the URL as described below.
+
+The UI steps are:
+
+1. Fetch `/.well-known/agent.json`.
+2. Create a simulated Marketplace order. This step calls the demo's local
+   `/api/order` endpoint and does not contact the agent or Google.
+3. Register an OAuth client through DCR and display its `client_id` and
+   `client_secret`.
+4. Build and send an A2A `message/send` JSON-RPC request.
+5. Cancel the simulated order and clear local state.
+
+The optional bearer-token field is intended for an access token you already
+have. The demo does not implement the OAuth authorization-code or token
+exchange flows.
+
+## Point at a remote agent
+
+Environment variables take precedence over `config.json`:
+
+```sh
+GOOGLE_MARKETPLACE_AGENT_URL=https://agent.example \
+GOOGLE_MARKETPLACE_A2A_ENDPOINT=/a2a \
+uv run python examples/google-marketplace-demo/app.py
+```
+
+`GOOGLE_MARKETPLACE_AGENT_URL` is the agent base URL; the demo fetches
+`<base>/.well-known/agent.json` and sends A2A requests to
+`<base><GOOGLE_MARKETPLACE_A2A_ENDPOINT>`. Override the port with
+`GOOGLE_MARKETPLACE_DEMO_PORT`.
+
+To use a local file instead, copy `config.example.json` to `config.json`, edit
+it, and restart the demo. `config.json` is ignored by Git.
+
+For local convenience, the ignored `config.json` may also contain
+`gma_client_id` and `gma_client_secret`. Environment variables still take
+precedence. Never put real credentials in `config.example.json` or commit
+`config.json`.
+
+## Mock and remote DCR
+
+The default `GOOGLE_MARKETPLACE_DCR_PROVIDER=mock` and
+`GOOGLE_MARKETPLACE_DCR_URL=/dcr` enable the local mock. It returns generated
+credentials without contacting an external service.
+
+## Red Hat SSO GMA mode
+
+The remote mode used by the Google Lightspeed demo is the Red Hat SSO GMA
+tenant API, not RFC 7591 DCR. Set the provider and its server-side
+administrative credentials:
+
+```sh
+GOOGLE_MARKETPLACE_AGENT_URL=https://agent.example \
+GOOGLE_MARKETPLACE_DCR_PROVIDER=gma \
+GOOGLE_MARKETPLACE_GMA_CLIENT_ID=<gma-client-id> \
+GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET=<gma-client-secret> \
+uv run python examples/google-marketplace-demo/app.py
+```
+
+GMA mode defaults to the same endpoints used by the Google Lightspeed demo:
+
+- tenant API:
+  `https://sso.stage.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1`
+- token endpoint:
+  `https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token`
+
+Override them with `GOOGLE_MARKETPLACE_DCR_URL` and
+`GOOGLE_MARKETPLACE_GMA_TOKEN_URL` when needed. The demo obtains a
+client-credentials token with scope `api.iam.clients.gma`, then posts:
+
+```json
+{
+  "name": "documentation-agent-demo-<order-id>",
+  "orgId": "<order-id>",
+  "redirectUris": ["https://vertexaisearch.cloud.google.com/oauth-redirect"]
+}
+```
+
+The GMA response fields `clientId` and `secret` are normalized in the UI to
+`client_id` and `client_secret`. Override the redirect URI or client-name
+prefix with `GOOGLE_MARKETPLACE_REDIRECT_URI` and
+`GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX`. GMA credentials can come from the
+environment or the Git-ignored local config file; the UI shows the active DCR
+provider, endpoint, and whether GMA credentials are configured, but never
+displays their values.
+
+If an absolute `GOOGLE_MARKETPLACE_DCR_URL` ends in
+`/apis/beta/acs/v1`, the demo auto-selects GMA mode. A non-GMA absolute URL
+defaults to RFC DCR for compatibility with other handlers; set
+`GOOGLE_MARKETPLACE_DCR_PROVIDER` explicitly when you want no inference.
+
+## Persistence and cleanup
+
+- The browser uses ordinary JavaScript memory only; there are no cookies,
+  `localStorage`, `sessionStorage`, or files.
+- The local server keeps only the active simulated order in process memory.
+- Mock or remote DCR credentials are returned to the UI and held in JavaScript
+  memory only; they are not written to disk or logged.
+- The optional bearer token is sent through the local proxy to the configured
+  A2A endpoint and is not persisted or logged.
+- Cleanup cancels the order and clears all UI fields and state. It does not
+  delete the OAuth client. The local mock has no remote client, and real GMA
+  cleanup is intentionally not implemented in this demo.
+
+## Tests
+
+Run the focused example tests with:
+
+```sh
+uv run pytest examples/google-marketplace-demo
+```
