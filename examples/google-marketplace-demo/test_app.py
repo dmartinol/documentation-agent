@@ -10,13 +10,17 @@ import pytest
 from app import (
     DEFAULT_A2A_ENDPOINT,
     DEFAULT_AGENT_BASE_URL,
+    DEFAULT_AUTHORIZATION_SCOPE,
     DEFAULT_GMA_API_URL,
+    DEFAULT_GMA_AUTHORIZATION_URL,
     DEFAULT_GMA_TOKEN_URL,
     DEFAULT_REDIRECT_URI,
     DemoConfig,
     DemoServerError,
     DemoState,
+    build_gma_authorization_url,
     build_gma_registration,
+    build_gma_token_exchange_request,
     build_gma_token_request,
     build_message_send_request,
     build_mock_dcr_response,
@@ -24,6 +28,7 @@ from app import (
     delete_gma_client,
     gma_delete_url,
     normalize_gma_response,
+    normalize_gma_token_response,
     register_gma_client,
 )
 
@@ -37,6 +42,8 @@ def test_default_configuration_uses_local_agent_and_mock_dcr(tmp_path: Path) -> 
     assert config.dcr_provider == "mock"
     assert config.is_mock_dcr
     assert config.gma_token_url == DEFAULT_GMA_TOKEN_URL
+    assert config.gma_authorization_url == DEFAULT_GMA_AUTHORIZATION_URL
+    assert config.authorization_scope == DEFAULT_AUTHORIZATION_SCOPE
     assert config.redirect_uri == DEFAULT_REDIRECT_URI
     assert config.agent_card_url == "http://127.0.0.1:8081/.well-known/agent.json"
     assert config.message_send_url == "http://127.0.0.1:8081/a2a"
@@ -204,6 +211,47 @@ def test_gma_registration_and_response_use_provider_protocol() -> None:
         "name": "tenant-1",
         "marketplace_order_id": "order-1",
     }
+
+
+def test_gma_authorization_url_and_token_exchange_use_oauth_code_flow() -> None:
+    authorization_url = build_gma_authorization_url(
+        authorization_url="https://sso.example/protocol/openid-connect/auth",
+        client_id="client-1",
+        scope="docs:read docs:search",
+    )
+    token_request = build_gma_token_exchange_request(
+        code="auth-code-1",
+        client_id="client-1",
+        client_secret="client-secret-1",
+    )
+
+    assert authorization_url == (
+        "https://sso.example/protocol/openid-connect/auth"
+        "?client_id=client-1&response_type=code&scope=docs%3Aread%20docs%3Asearch"
+    )
+    assert token_request == {
+        "grant_type": "authorization_code",
+        "code": "auth-code-1",
+        "client_id": "client-1",
+        "client_secret": "client-secret-1",
+    }
+
+
+def test_gma_token_response_is_normalized_without_refresh_token() -> None:
+    response = normalize_gma_token_response(
+        {
+            "access_token": "access-token-1",
+            "expires_in": 300,
+            "refresh_token": "refresh-token-1",
+        }
+    )
+
+    assert response == {"accessToken": "access-token-1", "expiresIn": 300}
+
+
+def test_gma_token_response_requires_access_token() -> None:
+    with pytest.raises(DemoServerError, match="did not contain access_token"):
+        normalize_gma_token_response({"refresh_token": "refresh-token-1"})
 
 
 def test_gma_mode_requires_org_id_and_credentials_before_network_call(

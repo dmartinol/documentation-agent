@@ -29,12 +29,13 @@ The UI steps are:
    `/api/order` endpoint and does not contact the agent or Google.
 3. Register an OAuth client through DCR and display its `client_id` and
    `client_secret`.
-4. Build and send an A2A `message/send` JSON-RPC request.
-5. Cancel the simulated order and clear local state.
+4. In GMA mode, log in with Red Hat SSO, copy the authorization `code`, and
+   exchange it for an access token through the local server.
+5. Build and send an A2A `message/send` JSON-RPC request.
+6. Cancel the simulated order and clear local state.
 
-The optional bearer-token field is intended for an access token you already
-have. The demo does not implement the OAuth authorization-code or token
-exchange flows.
+Outside GMA mode, the bearer-token field is intended for an access token you
+already have.
 
 ## Point at a remote agent
 
@@ -84,10 +85,13 @@ GMA mode defaults to the same endpoints used by the Google Lightspeed demo:
 
 - tenant API:
   `https://sso.stage.redhat.com/auth/realms/redhat-external/apis/beta/acs/v1`
+- authorization endpoint:
+  `https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth`
 - token endpoint:
   `https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token`
 
 Override them with `GOOGLE_MARKETPLACE_DCR_URL` and
+`GOOGLE_MARKETPLACE_GMA_AUTHORIZATION_URL` /
 `GOOGLE_MARKETPLACE_GMA_TOKEN_URL` when needed. The demo obtains a
 client-credentials token with scope `api.iam.clients.gma`, then posts:
 
@@ -112,6 +116,20 @@ If an absolute `GOOGLE_MARKETPLACE_DCR_URL` ends in
 defaults to RFC DCR for compatibility with other handlers; set
 `GOOGLE_MARKETPLACE_DCR_PROVIDER` explicitly when you want no inference.
 
+## Get an access token
+
+After GMA registration, the UI shows a Red Hat SSO authorization URL with the
+registered `client_id`, `response_type=code`, and the configured scopes. The
+default scope is `docs:read`; override it with
+`GOOGLE_MARKETPLACE_AUTHORIZATION_SCOPE` or `config.json`.
+
+The SSO redirect page may show an OAuth exchange error. Copy the `code` query
+parameter from the final browser URL, paste it into the UI, and the local
+Python server exchanges it at the configured token endpoint. This avoids the
+CORS workaround used by the historical static Lightspeed demo. The exchanged
+access token is held in browser memory and inserted into the A2A request;
+no token or authorization code is written to disk or logged.
+
 ## Persistence and cleanup
 
 - The browser uses ordinary JavaScript memory only; there are no cookies,
@@ -119,8 +137,8 @@ defaults to RFC DCR for compatibility with other handlers; set
 - The local server keeps only the active simulated order in process memory.
 - Mock or remote DCR credentials are returned to the UI and held in JavaScript
   memory only; they are not written to disk or logged.
-- The optional bearer token is sent through the local proxy to the configured
-  A2A endpoint and is not persisted or logged.
+- Authorization codes, access tokens, and bearer tokens are held in memory and
+  sent through the local proxy only. They are not persisted or logged.
 - Cleanup cancels the order and clears all UI fields and state.
 - In GMA mode, cleanup deletes the registered client through
   `DELETE <gma-tenant-api>/<client_id>` before clearing local state. A `204`

@@ -26,6 +26,11 @@ DEFAULT_GMA_TOKEN_URL = (
     "https://sso.stage.redhat.com/auth/realms/redhat-external/"
     "protocol/openid-connect/token"
 )
+DEFAULT_GMA_AUTHORIZATION_URL = (
+    "https://sso.stage.redhat.com/auth/realms/redhat-external/"
+    "protocol/openid-connect/auth"
+)
+DEFAULT_AUTHORIZATION_SCOPE = "docs:read"
 DEFAULT_REDIRECT_URI = "https://vertexaisearch.cloud.google.com/oauth-redirect"
 DEFAULT_CLIENT_NAME_PREFIX = "documentation-agent-demo-"
 GMA_ADMIN_SCOPE = "api.iam.clients.gma"
@@ -40,10 +45,12 @@ class DemoConfig:
     dcr_handler_url: str
     dcr_provider: str
     gma_token_url: str
+    gma_authorization_url: str
     gma_org_id: str
     gma_client_id: str
     gma_client_secret: str = field(repr=False, compare=False)
     redirect_uri: str
+    authorization_scope: str
     client_name_prefix: str
     request_timeout: float
 
@@ -82,6 +89,11 @@ class DemoConfig:
             or file_config.get("gma_token_url")
             or DEFAULT_GMA_TOKEN_URL
         )
+        gma_authorization_url = (
+            environment.get("GOOGLE_MARKETPLACE_GMA_AUTHORIZATION_URL")
+            or file_config.get("gma_authorization_url")
+            or DEFAULT_GMA_AUTHORIZATION_URL
+        )
         gma_org_id = (
             environment.get("GOOGLE_MARKETPLACE_GMA_ORG_ID")
             or _config_text(file_config, "gma_org_id")
@@ -90,6 +102,11 @@ class DemoConfig:
             environment.get("GOOGLE_MARKETPLACE_REDIRECT_URI")
             or file_config.get("redirect_uri")
             or DEFAULT_REDIRECT_URI
+        )
+        authorization_scope = (
+            environment.get("GOOGLE_MARKETPLACE_AUTHORIZATION_SCOPE")
+            or file_config.get("authorization_scope")
+            or DEFAULT_AUTHORIZATION_SCOPE
         )
         client_name_prefix = (
             environment.get("GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX")
@@ -134,6 +151,7 @@ class DemoConfig:
             dcr_handler_url=dcr_handler_url,
             dcr_provider=dcr_provider,
             gma_token_url=_normalize_url(gma_token_url),
+            gma_authorization_url=_normalize_url(gma_authorization_url),
             gma_org_id=gma_org_id,
             gma_client_id=(
                 environment.get("GOOGLE_MARKETPLACE_GMA_CLIENT_ID")
@@ -144,6 +162,7 @@ class DemoConfig:
             )
             or file_gma_client_secret,
             redirect_uri=_normalize_url(redirect_uri),
+            authorization_scope=authorization_scope.strip(),
             client_name_prefix=client_name_prefix,
             request_timeout=timeout,
         )
@@ -271,6 +290,42 @@ def build_gma_token_request(
         "client_id": client_id,
         "client_secret": client_secret,
         "scope": GMA_ADMIN_SCOPE,
+    }
+
+
+def build_gma_authorization_url(
+    *,
+    authorization_url: str,
+    client_id: str,
+    scope: str,
+) -> str:
+    return f"{authorization_url}?{urlencode(
+        {"client_id": client_id, "response_type": "code", "scope": scope},
+        quote_via=quote,
+    )}"
+
+
+def build_gma_token_exchange_request(
+    *, code: str, client_id: str, client_secret: str
+) -> dict[str, str]:
+    return {
+        "grant_type": "authorization_code",
+        "code": code,
+        "client_id": client_id,
+        "client_secret": client_secret,
+    }
+
+
+def normalize_gma_token_response(
+    response: Mapping[str, Any],
+) -> dict[str, str | int | None]:
+    access_token = response.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        raise DemoServerError("SSO token response did not contain access_token")
+    expires_in = response.get("expires_in")
+    return {
+        "accessToken": access_token,
+        "expiresIn": expires_in if isinstance(expires_in, int) else None,
     }
 
 
@@ -495,6 +550,10 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                     "a2aEndpoint": self.demo_config.a2a_endpoint,
                     "dcrProvider": self.demo_config.dcr_provider,
                     "dcrEndpoint": self.demo_config.dcr_handler_url,
+                    "gmaAuthorizationUrl": (
+                        self.demo_config.gma_authorization_url
+                    ),
+                    "authorizationScope": self.demo_config.authorization_scope,
                     "dcrMode": {
                         "mock": "local mock",
                         "gma": "Red Hat SSO GMA",
@@ -516,6 +575,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
             "/api/discover": self._handle_discover,
             "/api/order": self._handle_order,
             "/api/dcr": self._handle_dcr,
+            "/api/token": self._handle_token_exchange,
             "/api/message/send": self._handle_message_send,
             "/api/cleanup": self._handle_cleanup,
             "/dcr": self._handle_local_dcr,
@@ -582,6 +642,44 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
             raise ValueError("marketplace_order_id is required")
         response = build_mock_dcr_response({"orderId": order_id})
         self._send_json(response, status=201)
+
+    def _handle_token_exchange(self) -> None:
+        payload = self._read_json()
+        order_id = payload.get("orderId")
+        code = payload.get("code")
+        client_id = payload.get("client_id")
+        client_secret = payload.get("client_secret")
+        if not isinstance(order_id, str) or not order_id:
+            raise ValueError("orderId must be a non-empty string")
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError("code must be a non-empty string")
+        if not isinstance(client_id, str) or not client_id:
+            raise ValueError("client_id must be a non-empty string")
+        if not isinstance(client_secret, str) or not client_secret:
+            raise ValueError("client_secret must be a non-empty string")
+        if self.demo_config.dcr_provider != "gma":
+            raise DemoServerError(
+                "Authorization-code exchange requires GMA mode", status=400
+            )
+
+        registered_client = self.demo_state.registered_client_for(order_id)
+        if registered_client is None:
+            raise DemoServerError("Register a client first", status=400)
+        if registered_client["clientId"] != client_id:
+            raise DemoServerError(
+                "client_id does not match the registered client", status=400
+            )
+
+        token_response = upstream_form_json(
+            self.demo_config.gma_token_url,
+            payload=build_gma_token_exchange_request(
+                code=code.strip(),
+                client_id=client_id,
+                client_secret=client_secret,
+            ),
+            timeout=self.demo_config.request_timeout,
+        )
+        self._send_json(normalize_gma_token_response(token_response))
 
     def _handle_message_send(self) -> None:
         payload = self._read_json()

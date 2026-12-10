@@ -3,10 +3,12 @@
   "a2a_endpoint": "/a2a",
   "dcr_provider": "mock",
   "dcr_handler_url": "/dcr",
+  "gma_authorization_url": "https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth",
   "gma_token_url": "https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/token",
   "gma_org_id": "",
   "gma_client_id": "",
   "gma_client_secret": "",
   "redirect_uri": "https://vertexaisearch.cloud.google.com/oauth-redirect",
+  "authorization_scope": "docs:read",
   "client_name_prefix": "documentation-agent-demo-"
 }

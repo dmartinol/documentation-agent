@@ -66,7 +66,39 @@
 
       <section class="panel">
         <div class="panel-header">
-          <h2>4. Send A2A request</h2>
+          <h2>4. Get access token</h2>
+          <button id="token-button" type="button" disabled>
+            Exchange code for token
+          </button>
+        </div>
+        <p>
+          Available in GMA mode. Log in with your Red Hat account to obtain an
+          access token through the authorization-code flow.
+        </p>
+        <h3>Step A: Log in</h3>
+        <p>
+          Open the URL below in a browser. After login, the redirect can show
+          an OAuth exchange error. Copy the <code>code</code> parameter value
+          from the browser URL bar.
+        </p>
+        <div class="panel-header">
+          <pre id="authorization-url" class="output">Register a GMA client first</pre>
+          <button id="copy-authorization-url" type="button">Copy URL</button>
+        </div>
+        <h3>Step B: Exchange code for token</h3>
+        <label for="authorization-code">Authorization code</label>
+        <input
+          id="authorization-code"
+          type="password"
+          autocomplete="off"
+          placeholder="Paste the code from the redirect URL"
+        />
+        <p id="token-status"></p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>5. Send A2A request</h2>
           <button id="send-button" type="button" disabled>Send request</button>
         </div>
         <label for="query">Question</label>
@@ -86,7 +118,7 @@
 
       <section class="panel danger">
         <div class="panel-header">
-          <h2>5. Clean up</h2>
+          <h2>6. Clean up</h2>
           <button id="cleanup-button" type="button" disabled>Cancel and clear</button>
         </div>
         <p>
@@ -103,6 +135,7 @@
         order: null,
         client: null,
       };
+      let activeConfig = null;
 
       const elements = {
         agentUrl: document.querySelector("#agent-url"),
@@ -123,6 +156,11 @@
         credentials: document.querySelector("#credentials"),
         clientId: document.querySelector("#client-id"),
         clientSecret: document.querySelector("#client-secret"),
+        tokenButton: document.querySelector("#token-button"),
+        authorizationUrl: document.querySelector("#authorization-url"),
+        copyAuthorizationUrl: document.querySelector("#copy-authorization-url"),
+        authorizationCode: document.querySelector("#authorization-code"),
+        tokenStatus: document.querySelector("#token-status"),
         send: document.querySelector("#send-button"),
         sendOutput: document.querySelector("#send-output"),
         query: document.querySelector("#query"),
@@ -179,12 +217,16 @@
 
       function setBusy(button, busy) {
         button.disabled = busy || (button === elements.dcr && !state.order) ||
+          (button === elements.tokenButton && (
+            !state.client || activeConfig?.dcrProvider !== "gma"
+          )) ||
           (button === elements.send && !state.order) ||
           (button === elements.cleanup && !state.order);
       }
 
       function refreshDependentButtons() {
-        [elements.dcr, elements.send, elements.cleanup].forEach((button) => {
+        [elements.dcr, elements.tokenButton, elements.send, elements.cleanup]
+          .forEach((button) => {
           setBusy(button, false);
         });
       }
@@ -229,6 +271,29 @@
             state.client.client_secret || "(not returned)";
           elements.credentials.hidden = false;
           elements.dcrOutput.textContent = render(state.client);
+          renderAuthorizationUrl();
+        })
+      );
+
+      elements.copyAuthorizationUrl.addEventListener("click", () => {
+        navigator.clipboard.writeText(elements.authorizationUrl.textContent);
+      });
+
+      elements.tokenButton.addEventListener("click", () =>
+        run(elements.tokenButton, async () => {
+          const result = await post("/api/token", {
+            orderId: state.order.orderId,
+            code: elements.authorizationCode.value,
+            client_id: state.client.client_id,
+            client_secret: state.client.client_secret,
+          });
+          elements.accessToken.value = result.accessToken;
+          elements.tokenStatus.textContent = result.expiresIn
+            ? `Access token acquired; expires in ${Math.floor(
+                result.expiresIn / 60
+              )} minutes (${result.expiresIn}s).`
+            : "Access token acquired.";
+          elements.authorizationCode.value = "";
         })
       );
 
@@ -259,6 +324,9 @@
           elements.clientSecret.textContent = "";
           elements.orderOutput.textContent = "Cleared";
           elements.dcrOutput.textContent = "Cleared";
+          elements.authorizationUrl.textContent = "Register a GMA client first";
+          elements.authorizationCode.value = "";
+          elements.tokenStatus.textContent = "";
           elements.sendOutput.textContent = "Cleared";
           elements.accessToken.value = "";
           elements.cleanupOutput.textContent = render(result);
@@ -268,6 +336,7 @@
       fetch("/config")
         .then((response) => response.json())
         .then((config) => {
+          activeConfig = config;
           elements.agentUrl.textContent = config.agentBaseURL;
           elements.a2aEndpoint.textContent = config.a2aEndpoint;
           elements.dcrProvider.textContent = config.dcrProvider;
@@ -280,8 +349,10 @@
             ? "configured"
             : "not configured";
           renderDcrProvider(config);
+          renderAuthorizationUrl();
         })
         .catch(() => {
+          activeConfig = null;
           elements.agentUrl.textContent = "unavailable";
           elements.a2aEndpoint.textContent = "unavailable";
           elements.dcrProvider.textContent = "unavailable";
@@ -289,10 +360,27 @@
           elements.dcrMode.textContent = "unavailable";
           elements.gmaCredentials.textContent = "unavailable";
           elements.gmaOrgId.textContent = "unavailable";
+          elements.authorizationUrl.textContent = "Configuration unavailable";
           elements.dcrProviderLabel.textContent = "(unavailable)";
           elements.dcrProviderDescription.textContent =
             "Could not load the active DCR provider.";
         });
+
+      function renderAuthorizationUrl() {
+        const url = buildAuthorizationUrl();
+        elements.authorizationUrl.textContent = url || "Register a GMA client first";
+      }
+
+      function buildAuthorizationUrl() {
+        if (!activeConfig || activeConfig.dcrProvider !== "gma" || !state.client) {
+          return null;
+        }
+        const url = new URL(activeConfig.gmaAuthorizationUrl);
+        url.searchParams.set("client_id", state.client.client_id);
+        url.searchParams.set("response_type", "code");
+        url.searchParams.set("scope", activeConfig.authorizationScope);
+        return url.toString();
+      }
     </script>
   </body>
 </html>
