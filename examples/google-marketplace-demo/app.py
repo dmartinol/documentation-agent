@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 EXAMPLE_DIR = Path(__file__).resolve().parent
@@ -162,6 +162,7 @@ class DemoConfig:
 @dataclass
 class DemoState:
     order: dict[str, Any] | None = None
+    registered_client: dict[str, str] | None = None
     lock: threading.Lock = field(
         default_factory=threading.Lock, init=False, repr=False, compare=False
     )
@@ -178,6 +179,36 @@ class DemoState:
         with self.lock:
             self.order = order
         return dict(order)
+
+    def set_registered_client(
+        self, order_id: str, client_id: str, provider: str
+    ) -> bool:
+        with self.lock:
+            if self.order is None or self.order.get("orderId") != order_id:
+                return False
+            self.registered_client = {
+                "orderId": order_id,
+                "clientId": client_id,
+                "provider": provider,
+            }
+        return True
+
+    def registered_client_for(self, order_id: str) -> dict[str, str] | None:
+        with self.lock:
+            if self.order is None or self.order.get("orderId") != order_id:
+                return None
+            client = self.registered_client
+            if client is None or client.get("orderId") != order_id:
+                return None
+            return dict(client)
+
+    def clear_registered_client(self, order_id: str) -> None:
+        with self.lock:
+            if (
+                self.registered_client is not None
+                and self.registered_client.get("orderId") == order_id
+            ):
+                self.registered_client = None
 
     def cancel_order(self, order_id: str | None = None) -> dict[str, Any] | None:
         with self.lock:
@@ -310,18 +341,7 @@ def register_gma_client(
             status=400,
         )
 
-    token_payload = build_gma_token_request(
-        client_id=config.gma_client_id,
-        client_secret=config.gma_client_secret,
-    )
-    token_response = upstream_form_json(
-        config.gma_token_url,
-        payload=token_payload,
-        timeout=config.request_timeout,
-    )
-    access_token = token_response.get("access_token")
-    if not isinstance(access_token, str) or not access_token:
-        raise DemoServerError("GMA token response did not contain an access token")
+    access_token = get_gma_access_token(config)
 
     registration = build_gma_registration(
         order,
@@ -336,6 +356,55 @@ def register_gma_client(
         timeout=config.request_timeout,
     )
     return normalize_gma_response(response, order)
+
+
+def get_gma_access_token(config: DemoConfig) -> str:
+    token_payload = build_gma_token_request(
+        client_id=config.gma_client_id,
+        client_secret=config.gma_client_secret,
+    )
+    token_response = upstream_form_json(
+        config.gma_token_url,
+        payload=token_payload,
+        timeout=config.request_timeout,
+    )
+    access_token = token_response.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        raise DemoServerError("GMA token response did not contain an access token")
+    return access_token
+
+
+def gma_delete_url(config: DemoConfig, client_id: str) -> str:
+    return f"{config.dcr_handler_url}/{quote(client_id, safe='')}"
+
+
+def delete_gma_client(config: DemoConfig, client_id: str) -> str:
+    access_token = get_gma_access_token(config)
+    request = Request(
+        gma_delete_url(config, client_id),
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {access_token}",
+        },
+        method="DELETE",
+    )
+    try:
+        with urlopen(request, timeout=config.request_timeout) as response:
+            if response.status == 204:
+                return "deleted"
+            response.read(MAX_REQUEST_BYTES + 1)
+            raise DemoServerError(
+                f"GMA client deletion returned HTTP {response.status}"
+            )
+    except HTTPError as error:
+        if error.code == 404:
+            return "already_deleted"
+        detail = _upstream_error_detail(error)
+        raise DemoServerError(
+            f"GMA client deletion returned HTTP {error.code}: {detail}"
+        ) from error
+    except (URLError, TimeoutError) as error:
+        raise DemoServerError(f"Could not reach GMA: {error}") from error
 
 
 def normalize_gma_response(
@@ -482,6 +551,13 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                 payload=build_rfc_dcr_request(order_copy),
                 timeout=self.demo_config.request_timeout,
             )
+        client_id = response.get("client_id")
+        if not isinstance(client_id, str) or not client_id:
+            raise DemoServerError("DCR response did not contain client_id")
+        if not self.demo_state.set_registered_client(
+            order_id, client_id, self.demo_config.dcr_provider
+        ):
+            raise DemoServerError("The active order changed; retry the flow", status=409)
         self._send_json({"client": response})
 
     def _handle_local_dcr(self) -> None:
@@ -514,11 +590,29 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
     def _handle_cleanup(self) -> None:
         payload = self._read_json()
         order_id = payload.get("orderId")
+        registered_client = self.demo_state.registered_client_for(order_id)
+
+        if self.demo_config.dcr_provider == "gma":
+            if registered_client is None:
+                deletion_status = "not_registered"
+            else:
+                deletion_status = delete_gma_client(
+                    self.demo_config, registered_client["clientId"]
+                )
+        elif self.demo_config.dcr_provider == "mock":
+            deletion_status = "simulated"
+        else:
+            deletion_status = "not_supported_by_rfc_config"
+
         canceled = self.demo_state.cancel_order(order_id)
+        self.demo_state.clear_registered_client(order_id)
         self._send_json(
             {
                 "canceledOrder": canceled,
-                "clientDeletion": "simulated; not supported by the DCR endpoint",
+                "clientDeletion": {
+                    "provider": self.demo_config.dcr_provider,
+                    "status": deletion_status,
+                },
             }
         )
 
