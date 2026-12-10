@@ -3,140 +3,317 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Google Marketplace Documentation Agent Demo</title>
+    <title>Documentation Agent Console</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <main>
-      <header>
-        <p class="eyebrow">Local demo only</p>
-        <h1>Google Marketplace Documentation Agent</h1>
-        <p>
-          Simulate an order, register an OAuth client, discover an A2A agent, and
-          send one documentation request. Nothing is written to disk.
-        </p>
+      <header class="app-header">
+        <div>
+          <h1>Documentation Agent Console</h1>
+          <p>Ask questions and inspect workflow and evidence.</p>
+        </div>
       </header>
 
-      <section id="configuration" class="panel">
-        <h2>Configuration</h2>
-        <dl>
-          <div><dt>Agent base URL</dt><dd id="agent-url">Loading…</dd></div>
-          <div><dt>A2A endpoint</dt><dd id="a2a-endpoint">Loading…</dd></div>
-          <div><dt>DCR provider</dt><dd id="dcr-provider">Loading…</dd></div>
-          <div><dt>DCR endpoint</dt><dd id="dcr-endpoint">Loading…</dd></div>
-          <div><dt>DCR mode</dt><dd id="dcr-mode">Loading…</dd></div>
-          <div><dt>GMA credentials</dt><dd id="gma-credentials">Loading…</dd></div>
-          <div><dt>GMA organization ID</dt><dd id="gma-org-id">Loading…</dd></div>
-          <div><dt>Authorization scope</dt><dd id="authorization-scope">Loading…</dd></div>
-        </dl>
-      </section>
+      <div class="app-shell">
+        <aside
+          id="operations-sidebar"
+          class="operations sidebar"
+          aria-labelledby="operations-heading"
+        >
+          <div class="sidebar-heading">
+            <div class="operations-header sidebar-title">
+              <p class="eyebrow">Setup</p>
+              <h2 id="operations-heading">Operations &amp; cleanup</h2>
+            </div>
+            <button
+              id="operations-toggle"
+              class="sidebar-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="operations-content"
+              aria-label="Collapse setup sidebar"
+            >
+              <span class="toggle-icon" aria-hidden="true">‹</span>
+              <span class="collapsed-label" aria-hidden="true">Setup</span>
+            </button>
+          </div>
 
-      <section class="panel">
-        <div class="panel-header">
-          <h2>1. Discover agent</h2>
-          <button id="discover-button" type="button">Discover</button>
-        </div>
-        <p>Fetches <code>/.well-known/agent.json</code> through the local proxy.</p>
-        <pre id="discovery-output" class="output">Not run</pre>
-      </section>
+          <div id="operations-content" class="sidebar-content operations-content">
+            <details class="operation-card configuration">
+              <summary><span class="step-number">00</span>Configuration</summary>
+              <dl>
+                <div><dt>Agent base URL</dt><dd id="agent-url">Loading…</dd></div>
+                <div><dt>A2A endpoint</dt><dd id="a2a-endpoint">Loading…</dd></div>
+                <div><dt>DCR provider</dt><dd id="dcr-provider">Loading…</dd></div>
+                <div><dt>DCR endpoint</dt><dd id="dcr-endpoint">Loading…</dd></div>
+                <div><dt>DCR mode</dt><dd id="dcr-mode">Loading…</dd></div>
+                <div><dt>GMA credentials</dt><dd id="gma-credentials">Loading…</dd></div>
+                <div><dt>GMA organization ID</dt><dd id="gma-org-id">Loading…</dd></div>
+                <div><dt>Authorization scope</dt><dd id="authorization-scope">Loading…</dd></div>
+              </dl>
+            </details>
 
-      <section class="panel">
-        <div class="panel-header">
-          <h2>2. Create simulated order</h2>
-          <button id="order-button" type="button">Create order</button>
-        </div>
-        <p>The order is generated locally; no Google Marketplace API is called.</p>
-        <pre id="order-output" class="output">Not run</pre>
-      </section>
+            <section class="operation-card">
+              <div class="operation-header">
+                <h3><span class="step-number">01</span>Discover agent</h3>
+                <span id="discovery-status" class="operation-status" role="status">Not run</span>
+              </div>
+              <p>Fetches <code>/.well-known/agent.json</code> through the local proxy.</p>
+              <button id="discover-button" type="button">Discover</button>
+            </section>
 
-      <section class="panel">
-        <div class="panel-header">
-          <h2>
-            3. Register OAuth client
-            <span id="dcr-provider-label" class="provider-label">Loading…</span>
-          </h2>
-          <button id="dcr-button" type="button" disabled>Register client</button>
-        </div>
-        <p id="dcr-provider-description">Loading active DCR provider…</p>
-        <div id="credentials" class="credentials" hidden>
-          <label>Client ID <output id="client-id"></output></label>
-          <label>Client secret <output id="client-secret"></output></label>
-        </div>
-        <pre id="dcr-output" class="output">Not run</pre>
-      </section>
+            <section class="operation-card">
+              <div class="operation-header">
+                <h3><span class="step-number">02</span>Create order</h3>
+                <span id="order-status" class="operation-status" role="status">Not run</span>
+              </div>
+              <p>The order is generated locally; no Google Marketplace API is called.</p>
+              <button id="order-button" type="button">Create order</button>
+              <pre id="order-output" class="output compact" hidden>Not run</pre>
+            </section>
 
-      <section class="panel">
-        <div class="panel-header">
-          <h2>4. Get access token</h2>
-          <button id="token-button" type="button" disabled>
-            Exchange code for token
-          </button>
-        </div>
-        <p>
-          Available in GMA mode. Log in with your Red Hat account to obtain an
-          access token through the authorization-code flow.
-        </p>
-        <h3>Step A: Log in</h3>
-        <p>
-          Open the URL below in a browser. After login, the redirect can show
-          an OAuth exchange error. Copy the <code>code</code> parameter value
-          from the browser URL bar.
-        </p>
-        <div class="panel-header">
-          <pre id="authorization-url" class="output">Register a GMA client first</pre>
-          <button id="copy-authorization-url" type="button">Copy URL</button>
-        </div>
-        <h3>Step B: Exchange code for token</h3>
-        <label for="authorization-code">Callback URL or authorization code</label>
-        <input
-          id="authorization-code"
-          type="password"
-          autocomplete="off"
-          placeholder="Paste the full callback URL or its code parameter"
-        />
-        <p id="token-status"></p>
-      </section>
+            <section class="operation-card">
+              <div class="operation-header">
+                <h3>
+                  <span class="step-number">03</span>
+                  <span>Register OAuth client</span>
+                  <span id="dcr-provider-label" class="provider-label">Loading…</span>
+                </h3>
+                <span id="dcr-status" class="operation-status" role="status">Not run</span>
+              </div>
+              <button id="dcr-button" type="button" disabled>Register client</button>
+              <p id="dcr-provider-description">Loading active DCR provider…</p>
+              <div id="credentials" class="credentials" hidden>
+                <div><span>Client ID</span><output id="client-id"></output></div>
+                <div><span>Client secret</span><output id="client-secret"></output></div>
+              </div>
+              <pre id="dcr-output" class="output compact" hidden>Not run</pre>
+            </section>
 
-      <section class="panel">
-        <div class="panel-header">
-          <h2>5. Send A2A request</h2>
-          <div class="request-controls">
+            <section class="operation-card">
+              <div class="operation-header">
+                <h3><span class="step-number">04</span>Get access token</h3>
+                <span id="token-status-badge" class="operation-status" role="status">Not run</span>
+              </div>
+              <p>
+                In GMA mode, log in with your Red Hat account and exchange the
+                authorization code below.
+              </p>
+              <div class="authorization-url">
+                <pre id="authorization-url" class="output compact">Register a GMA client first</pre>
+                <button id="copy-authorization-url" type="button">Copy URL</button>
+              </div>
+              <label for="authorization-code">Callback URL or authorization code</label>
+              <input
+                id="authorization-code"
+                type="password"
+                autocomplete="off"
+                placeholder="Paste the full callback URL or its code parameter"
+              />
+              <button id="token-button" type="button" disabled>Exchange code</button>
+              <p id="token-status"></p>
+              <label for="access-token">
+                Bearer token
+                <span class="hint">Leave empty for a development agent with auth disabled.</span>
+              </label>
+              <input id="access-token" type="password" autocomplete="off" />
+            </section>
+
+            <section class="operation-card cleanup">
+              <div class="operation-header">
+                <h3><span class="step-number">06</span>Clean up</h3>
+                <span id="cleanup-status" class="operation-status" role="status">Not run</span>
+              </div>
+              <p>
+                Cancels the simulated order, deletes a registered GMA client when
+                possible, and clears order and OAuth credentials. The transcript
+                stays in memory until the page is reloaded.
+              </p>
+              <button id="cleanup-button" type="button" disabled>Cancel and clear</button>
+              <pre id="cleanup-output" class="output compact" hidden>Not run</pre>
+            </section>
+          </div>
+        </aside>
+
+        <div
+          id="operations-resizer"
+          class="resize-handle operations-resizer"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-controls="operations-sidebar"
+          aria-label="Resize setup sidebar"
+          aria-valuemin="240"
+          aria-valuemax="460"
+          aria-valuenow="320"
+          data-resize="operations"
+        ></div>
+
+        <section class="chat-workspace" aria-labelledby="workspace-heading">
+          <div class="workspace-header">
+            <div class="workspace-title">
+              <h2 id="workspace-heading">
+                <span class="step-number">05</span>Documentation chat
+              </h2>
+              <p>Each send starts a new A2A task.</p>
+            </div>
             <span
               id="send-status"
               class="request-status"
               role="status"
               aria-live="polite"
-            >Not run</span>
-            <button id="send-button" type="button" disabled>Send request</button>
+            >Idle</span>
           </div>
-        </div>
-        <label for="query">Question</label>
-        <input
-          id="query"
-          type="text"
-          value="What is a Kubernetes route?"
-          autocomplete="off"
-        />
-        <label for="access-token">
-          Optional bearer token
-          <span class="hint">Leave empty for a development agent with auth disabled.</span>
-        </label>
-        <input id="access-token" type="password" autocomplete="off" />
-        <pre id="send-output" class="output">Not run</pre>
-      </section>
 
-      <section class="panel danger">
-        <div class="panel-header">
-          <h2>6. Clean up</h2>
-          <button id="cleanup-button" type="button" disabled>Cancel and clear</button>
-        </div>
-        <p>
-          Cancels the simulated order and clears browser state. OAuth client
-          cleanup follows the active provider: GMA clients are deleted, mock
-          cleanup is simulated, and RFC DCR has no standard deletion endpoint.
-        </p>
-        <pre id="cleanup-output" class="output">Not run</pre>
-      </section>
+          <details class="samples" open>
+            <summary class="samples-header">
+              <h3 id="samples-heading">Sample queries</h3>
+              <span class="samples-hint">Prefill composer</span>
+              <span class="samples-chevron" aria-hidden="true">⌄</span>
+            </summary>
+            <div class="sample-grid">
+              <button type="button" class="sample-button" data-query="What is a Kubernetes route?">
+                <strong>Evidence-backed answer</strong>
+                <span>What is a Kubernetes route?</span>
+              </button>
+              <button type="button" class="sample-button" data-query="How do I configure it?">
+                <strong>Ambiguous request</strong>
+                <span>How do I configure it?</span>
+              </button>
+              <button
+                type="button"
+                class="sample-button"
+                data-query="What is the airspeed velocity of an unladen swallow?"
+              >
+                <strong>No evidence</strong>
+                <span>What is the airspeed velocity of an unladen swallow?</span>
+              </button>
+              <button
+                type="button"
+                class="sample-button"
+                data-query="How do I install an OpenShift Operator and verify the installation?"
+              >
+                <strong>Follow-up search</strong>
+                <span>How do I install an OpenShift Operator and verify it?</span>
+              </button>
+              <button
+                type="button"
+                class="sample-button"
+                data-query="Explain all OpenShift networking concepts and their interactions."
+              >
+                <strong>Search limit</strong>
+                <span>Explain all OpenShift networking concepts.</span>
+              </button>
+            </div>
+          </details>
+
+          <div id="conversation" class="conversation" aria-live="polite">
+            <div class="empty-state">
+              <h3>Ask a documentation question</h3>
+            </div>
+          </div>
+
+          <form id="a2a-form" class="composer">
+            <label for="query">Question</label>
+            <textarea
+              id="query"
+              rows="3"
+              autocomplete="off"
+              placeholder="Ask a question, then press Enter to send"
+            >What is a Kubernetes route?</textarea>
+            <div class="composer-actions">
+              <span class="hint">Enter sends. Shift + Enter inserts a newline.</span>
+              <button id="send-button" type="submit" disabled>Send A2A request</button>
+            </div>
+          </form>
+        </section>
+
+        <div
+          id="inspector-resizer"
+          class="resize-handle inspector-resizer"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-controls="inspector-sidebar"
+          aria-label="Resize run inspector"
+          aria-valuemin="280"
+          aria-valuemax="500"
+          aria-valuenow="360"
+          data-resize="inspector"
+        ></div>
+
+        <aside
+          id="inspector-sidebar"
+          class="inspector sidebar"
+          aria-label="Run inspector"
+        >
+          <div class="sidebar-heading">
+            <button
+              id="inspector-toggle"
+              class="sidebar-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="inspector-content"
+              aria-label="Collapse run inspector"
+            >
+              <span class="toggle-icon" aria-hidden="true">›</span>
+              <span class="collapsed-label" aria-hidden="true">Inspector</span>
+            </button>
+          </div>
+
+          <div id="inspector-content" class="sidebar-content inspector-content">
+            <div class="tablist" role="tablist" aria-label="Run inspector">
+              <button
+                id="workflow-tab"
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="true"
+                aria-controls="workflow-panel"
+              >Workflow</button>
+              <button
+                id="evidence-tab"
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="evidence-panel"
+              >Evidence</button>
+              <button
+                id="raw-tab"
+                class="tab"
+                type="button"
+                role="tab"
+                aria-selected="false"
+                aria-controls="raw-panel"
+              >Raw</button>
+            </div>
+
+            <section id="workflow-panel" class="tab-panel" role="tabpanel" aria-labelledby="workflow-tab">
+              <div id="workflow-output" class="workflow-output"></div>
+            </section>
+
+            <section
+              id="evidence-panel"
+              class="tab-panel"
+              role="tabpanel"
+              aria-labelledby="evidence-tab"
+              hidden
+            >
+              <div id="evidence-output" class="evidence-output"></div>
+            </section>
+
+            <section id="raw-panel" class="tab-panel" role="tabpanel" aria-labelledby="raw-tab" hidden>
+              <pre id="send-output" class="output raw-output" hidden></pre>
+              <details id="agent-card-details" class="agent-card-details" hidden>
+                <summary>Agent Card</summary>
+                <pre id="discovery-output" class="output compact"></pre>
+              </details>
+            </section>
+          </div>
+        </aside>
+      </div>
     </main>
 
     <script>
@@ -144,7 +321,16 @@
         order: null,
         client: null,
       };
+
       let activeConfig = null;
+      let activeRun = null;
+      let activeMutation = null;
+      let runCount = 0;
+      const compactDesktop = window.innerWidth > 960 && window.innerWidth <= 1320;
+      const sidebarSizes = compactDesktop
+        ? { operations: 280, inspector: 320 }
+        : { operations: 320, inspector: 360 };
+      const collapsedSidebars = { operations: false, inspector: false };
 
       const elements = {
         agentUrl: document.querySelector("#agent-url"),
@@ -158,15 +344,19 @@
         gmaOrgId: document.querySelector("#gma-org-id"),
         authorizationScope: document.querySelector("#authorization-scope"),
         discover: document.querySelector("#discover-button"),
+        discoveryStatus: document.querySelector("#discovery-status"),
         discoveryOutput: document.querySelector("#discovery-output"),
         order: document.querySelector("#order-button"),
+        orderStatus: document.querySelector("#order-status"),
         orderOutput: document.querySelector("#order-output"),
         dcr: document.querySelector("#dcr-button"),
+        dcrStatus: document.querySelector("#dcr-status"),
         dcrOutput: document.querySelector("#dcr-output"),
         credentials: document.querySelector("#credentials"),
         clientId: document.querySelector("#client-id"),
         clientSecret: document.querySelector("#client-secret"),
         tokenButton: document.querySelector("#token-button"),
+        tokenStatusBadge: document.querySelector("#token-status-badge"),
         authorizationUrl: document.querySelector("#authorization-url"),
         copyAuthorizationUrl: document.querySelector("#copy-authorization-url"),
         authorizationCode: document.querySelector("#authorization-code"),
@@ -174,15 +364,40 @@
         send: document.querySelector("#send-button"),
         sendStatus: document.querySelector("#send-status"),
         sendOutput: document.querySelector("#send-output"),
+        agentCardDetails: document.querySelector("#agent-card-details"),
         query: document.querySelector("#query"),
         accessToken: document.querySelector("#access-token"),
         cleanup: document.querySelector("#cleanup-button"),
+        cleanupStatus: document.querySelector("#cleanup-status"),
         cleanupOutput: document.querySelector("#cleanup-output"),
+        conversation: document.querySelector("#conversation"),
+        workflowOutput: document.querySelector("#workflow-output"),
+        evidenceOutput: document.querySelector("#evidence-output"),
+        a2aForm: document.querySelector("#a2a-form"),
+        appShell: document.querySelector(".app-shell"),
+        sidebars: {
+          operations: document.querySelector("#operations-sidebar"),
+          inspector: document.querySelector("#inspector-sidebar"),
+        },
+        sidebarToggles: {
+          operations: document.querySelector("#operations-toggle"),
+          inspector: document.querySelector("#inspector-toggle"),
+        },
+        resizers: {
+          operations: document.querySelector("#operations-resizer"),
+          inspector: document.querySelector("#inspector-resizer"),
+        },
+        tabs: {
+          workflow: document.querySelector("#workflow-tab"),
+          evidence: document.querySelector("#evidence-tab"),
+          raw: document.querySelector("#raw-tab"),
+        },
+        tabPanels: {
+          workflow: document.querySelector("#workflow-panel"),
+          evidence: document.querySelector("#evidence-panel"),
+          raw: document.querySelector("#raw-panel"),
+        },
       };
-
-      function render(value) {
-        return JSON.stringify(value, null, 2);
-      }
 
       const TERMINAL_TASK_STATES = new Set([
         "completed",
@@ -197,6 +412,136 @@
       const TASK_POLL_SLOW_INTERVAL_MS = 2000;
       const TASK_POLL_SLOW_AFTER_MS = 20000;
       const TASK_POLL_DEADLINE_MS = 200000;
+      const WORKFLOW_METADATA_KEY = "documentation_agent";
+      const SIDEBAR_LIMITS = {
+        operations: { min: 240, max: 460, collapsed: 48 },
+        inspector: { min: 280, max: 500, collapsed: 48 },
+      };
+      const DESKTOP_LAYOUT = window.matchMedia("(min-width: 961px)");
+
+      function setSidebarSize(name, width) {
+        const limits = SIDEBAR_LIMITS[name];
+        const size = Math.min(limits.max, Math.max(limits.min, width));
+        sidebarSizes[name] = size;
+        if (!collapsedSidebars[name]) {
+          const property = name === "operations" ? "--operations-track" : "--inspector-track";
+          elements.appShell.style.setProperty(property, `${size}px`);
+        }
+        elements.resizers[name].setAttribute("aria-valuenow", String(size));
+      }
+
+      function updateResizerAvailability() {
+        Object.keys(elements.resizers).forEach((name) => {
+          elements.resizers[name].hidden =
+            !DESKTOP_LAYOUT.matches || collapsedSidebars[name];
+        });
+      }
+
+      function setSidebarCollapsed(name, collapsed) {
+        const sidebar = elements.sidebars[name];
+        const toggle = elements.sidebarToggles[name];
+        const resizer = elements.resizers[name];
+        const label = name === "operations" ? "setup sidebar" : "run inspector";
+        const collapseIcon = name === "operations" ? "‹" : "›";
+        const expandIcon = name === "operations" ? "›" : "‹";
+
+        collapsedSidebars[name] = collapsed;
+        sidebar.classList.toggle("is-collapsed", collapsed);
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+        toggle.setAttribute(
+          "aria-label",
+          `${collapsed ? "Expand" : "Collapse"} ${label}`
+        );
+        toggle.querySelector(".toggle-icon").textContent =
+          collapsed ? expandIcon : collapseIcon;
+        const property = name === "operations" ? "--operations-track" : "--inspector-track";
+        const width = collapsed ? SIDEBAR_LIMITS[name].collapsed : sidebarSizes[name];
+        elements.appShell.style.setProperty(property, `${width}px`);
+        const divider = name === "operations" ? "--operations-divider" : "--inspector-divider";
+        elements.appShell.style.setProperty(divider, collapsed ? "0px" : "8px");
+        resizer.hidden = collapsed || !DESKTOP_LAYOUT.matches;
+      }
+
+      function resizeSidebar(name, width) {
+        setSidebarSize(name, width);
+      }
+
+      function initializeSidebars() {
+        Object.entries(sidebarSizes).forEach(([name, size]) => {
+          const property = name === "operations" ? "--operations-track" : "--inspector-track";
+          elements.appShell.style.setProperty(property, `${size}px`);
+        });
+        Object.keys(elements.sidebars).forEach((name) => {
+          elements.sidebarToggles[name].addEventListener("click", () => {
+            setSidebarCollapsed(name, !collapsedSidebars[name]);
+          });
+
+          const handle = elements.resizers[name];
+          handle.addEventListener("pointerdown", (event) => {
+            if (!DESKTOP_LAYOUT.matches || collapsedSidebars[name]) {
+              return;
+            }
+            event.preventDefault();
+            handle.setPointerCapture(event.pointerId);
+            document.body.classList.add("is-resizing");
+            handle.dataset.startX = String(event.clientX);
+            handle.dataset.startWidth = String(sidebarSizes[name]);
+          });
+          handle.addEventListener("pointermove", (event) => {
+            if (!handle.hasPointerCapture(event.pointerId)) {
+              return;
+            }
+            const delta = event.clientX - Number(handle.dataset.startX);
+            const direction = name === "operations" ? 1 : -1;
+            resizeSidebar(
+              name,
+              Number(handle.dataset.startWidth) + direction * delta
+            );
+          });
+          const stopResize = (event) => {
+            if (handle.hasPointerCapture(event.pointerId)) {
+              handle.releasePointerCapture(event.pointerId);
+            }
+            document.body.classList.remove("is-resizing");
+          };
+          handle.addEventListener("pointerup", stopResize);
+          handle.addEventListener("pointercancel", stopResize);
+          handle.addEventListener("keydown", (event) => {
+            if (!DESKTOP_LAYOUT.matches || collapsedSidebars[name]) {
+              return;
+            }
+            const step = event.shiftKey ? 20 : 10;
+            let nextSize = sidebarSizes[name];
+            if (event.key === "Home") {
+              nextSize = SIDEBAR_LIMITS[name].min;
+            } else if (event.key === "End") {
+              nextSize = SIDEBAR_LIMITS[name].max;
+            } else if (event.key === "ArrowRight") {
+              nextSize += name === "operations" ? step : -step;
+            } else if (event.key === "ArrowLeft") {
+              nextSize += name === "operations" ? -step : step;
+            } else {
+              return;
+            }
+            event.preventDefault();
+            resizeSidebar(name, nextSize);
+          });
+        });
+
+        window.addEventListener("resize", updateResizerAvailability);
+        updateResizerAvailability();
+      }
+
+      function render(value) {
+        return JSON.stringify(value, null, 2);
+      }
+
+      function redactClientSecret(client) {
+        return {
+          ...client,
+          client_secret: client.client_secret ? "****" : client.client_secret,
+        };
+      }
 
       function sleep(ms) {
         return new Promise((resolve) => setTimeout(resolve, ms));
@@ -210,12 +555,13 @@
       }
 
       function taskState(task) {
-        return task?.status?.state || "";
+        return typeof task?.status?.state === "string" ? task.status.state : "";
       }
 
-      async function waitForA2aTask(initialTask, headers) {
+      async function waitForA2aTask(initialTask, headers, onUpdate = () => {}) {
         const startedAt = Date.now();
         let task = a2aResult(initialTask);
+        onUpdate(task);
         if (task?.kind === "message") {
           return task;
         }
@@ -235,6 +581,7 @@
           );
           const result = await post("/api/task", { taskId }, headers);
           task = a2aResult(result.a2aResponse);
+          onUpdate(task);
           if (task?.kind === "message") {
             return task;
           }
@@ -260,9 +607,7 @@
             : "a missing GMA organization ID";
           elements.dcrProviderDescription.textContent =
             `Using the Red Hat SSO GMA provider at ${config.dcrEndpoint}. ` +
-            `${credentialStatus}, and ${orgStatus}. Registration sends the ` +
-            "configured organization ID; the simulated Marketplace order ID " +
-            "is only used in the generated client name. Cleanup deletes the " +
+            `${credentialStatus}, and ${orgStatus}. Cleanup deletes the ` +
             "registered GMA client when one exists.";
         } else {
           elements.dcrProviderDescription.textContent =
@@ -288,143 +633,524 @@
       }
 
       function setBusy(button, busy) {
-        button.disabled = busy || (button === elements.dcr && !state.order) ||
+        const cleanupRunning = elements.cleanupStatus.classList.contains("running");
+        const mutationRunning = activeMutation !== null && button !== elements.discover;
+        button.disabled = busy || cleanupRunning || mutationRunning ||
+          (button === elements.order && Boolean(state.order)) ||
+          (button === elements.dcr && (!state.order || Boolean(state.client))) ||
           (button === elements.tokenButton && (
             !state.client || activeConfig?.dcrProvider !== "gma"
           )) ||
           (button === elements.send && !state.order) ||
-          (button === elements.cleanup && !state.order);
+          (button === elements.cleanup && (!state.order || Boolean(activeRun)));
       }
 
       function refreshDependentButtons() {
-        [elements.dcr, elements.tokenButton, elements.send, elements.cleanup]
+        [elements.order, elements.dcr, elements.tokenButton, elements.send, elements.cleanup]
           .forEach((button) => {
           setBusy(button, false);
         });
       }
 
-      async function run(button, action) {
-        setBusy(button, true);
-        if (button === elements.send) {
-          setSendStatus("Running…", "running");
+      function setOperationStatus(statusElement, text, status = "") {
+        statusElement.textContent = text;
+        statusElement.classList.remove("running", "completed", "failed");
+        if (status) {
+          statusElement.classList.add(status);
         }
+      }
+
+      async function run(button, action, onError = () => {}) {
+        const mutationButtons = [
+          elements.order,
+          elements.dcr,
+          elements.tokenButton,
+          elements.cleanup,
+        ];
+        if (mutationButtons.includes(button)) {
+          activeMutation = button;
+          refreshDependentButtons();
+        }
+        setBusy(button, true);
         try {
           await action();
         } catch (error) {
-          if (button === elements.send) {
-            setSendStatus("Failed", "failed");
-          }
+          onError(error);
           alert(error.message);
         } finally {
+          if (activeMutation === button) {
+            activeMutation = null;
+          }
           refreshDependentButtons();
           setBusy(button, false);
         }
       }
 
       elements.discover.addEventListener("click", () =>
-        run(elements.discover, async () => {
-          const result = await post("/api/discover");
-          elements.discoveryOutput.textContent = render(result.agentCard);
-        })
+        run(
+          elements.discover,
+          async () => {
+            setOperationStatus(elements.discoveryStatus, "Running…", "running");
+            const result = await post("/api/discover");
+            elements.discoveryOutput.textContent = render(result.agentCard);
+            elements.agentCardDetails.hidden = false;
+            setOperationStatus(elements.discoveryStatus, "Loaded", "completed");
+          },
+          () => setOperationStatus(elements.discoveryStatus, "Failed", "failed")
+        )
       );
 
       elements.order.addEventListener("click", () =>
-        run(elements.order, async () => {
-          const result = await post("/api/order");
-          state.order = result.order;
-          elements.orderOutput.textContent = render(state.order);
-          elements.discoveryOutput.textContent =
-            elements.discoveryOutput.textContent === "Not run"
-              ? "Discovery has not been run."
-              : elements.discoveryOutput.textContent;
-        })
+        run(
+          elements.order,
+          async () => {
+            setOperationStatus(elements.orderStatus, "Running…", "running");
+            const result = await post("/api/order");
+            state.order = result.order;
+            state.client = null;
+            elements.orderOutput.hidden = false;
+            elements.orderOutput.textContent = render(state.order);
+            elements.dcrOutput.hidden = true;
+            elements.credentials.hidden = true;
+            elements.clientId.textContent = "";
+            elements.clientSecret.textContent = "";
+            elements.authorizationUrl.textContent = "Register a GMA client first";
+            elements.authorizationCode.value = "";
+            elements.accessToken.value = "";
+            elements.tokenStatus.textContent = "";
+            elements.cleanupOutput.hidden = true;
+            setOperationStatus(elements.dcrStatus, "Not run");
+            setOperationStatus(elements.tokenStatusBadge, "Not run");
+            setOperationStatus(elements.cleanupStatus, "Not run");
+            setOperationStatus(elements.orderStatus, "Active", "completed");
+          },
+          () => setOperationStatus(elements.orderStatus, "Failed", "failed")
+        )
       );
 
       elements.dcr.addEventListener("click", () =>
-        run(elements.dcr, async () => {
-          const result = await post("/api/dcr", { orderId: state.order.orderId });
-          state.client = result.client;
-          elements.clientId.textContent = state.client.client_id || "(not returned)";
-          elements.clientSecret.textContent =
-            state.client.client_secret || "(not returned)";
-          elements.credentials.hidden = false;
-          elements.dcrOutput.textContent = render(state.client);
-          renderAuthorizationUrl();
-        })
+        run(
+          elements.dcr,
+          async () => {
+            setOperationStatus(elements.dcrStatus, "Running…", "running");
+            const result = await post("/api/dcr", { orderId: state.order.orderId });
+            state.client = result.client;
+            elements.clientId.textContent = state.client.client_id || "(not returned)";
+            elements.clientSecret.textContent =
+              state.client.client_secret ? "****" : "(not returned)";
+            elements.credentials.hidden = false;
+            elements.dcrOutput.hidden = false;
+            elements.dcrOutput.textContent = render(redactClientSecret(state.client));
+            setOperationStatus(elements.dcrStatus, "Registered", "completed");
+            renderAuthorizationUrl();
+          },
+          () => setOperationStatus(elements.dcrStatus, "Failed", "failed")
+        )
       );
 
-      elements.copyAuthorizationUrl.addEventListener("click", () => {
-        navigator.clipboard.writeText(elements.authorizationUrl.textContent);
+      elements.copyAuthorizationUrl.addEventListener("click", async () => {
+        try {
+          if (!navigator.clipboard) {
+            throw new Error("Clipboard access is unavailable.");
+          }
+          await navigator.clipboard.writeText(elements.authorizationUrl.textContent);
+        } catch (_) {
+          alert("Could not copy the authorization URL.");
+        }
       });
 
       elements.tokenButton.addEventListener("click", () =>
-        run(elements.tokenButton, async () => {
-          const code = extractAuthorizationCode(elements.authorizationCode.value);
-          if (!code) {
-            throw new Error(
-              "No authorization code was found. Paste the full callback URL."
-            );
+        run(
+          elements.tokenButton,
+          async () => {
+            setOperationStatus(elements.tokenStatusBadge, "Exchanging…", "running");
+            const code = extractAuthorizationCode(elements.authorizationCode.value);
+            if (!code) {
+              throw new Error(
+                "No authorization code was found. Paste the full callback URL."
+              );
+            }
+            const result = await post("/api/token", {
+              orderId: state.order.orderId,
+              code,
+              client_id: state.client.client_id,
+              client_secret: state.client.client_secret,
+            });
+            elements.accessToken.value = result.accessToken;
+            elements.tokenStatus.textContent = result.expiresIn
+              ? `Access token acquired; expires in ${Math.floor(
+                  result.expiresIn / 60
+                )} minutes (${result.expiresIn}s).`
+              : "Access token acquired.";
+            elements.authorizationCode.value = "";
+            setOperationStatus(elements.tokenStatusBadge, "Ready", "completed");
+          },
+          () => {
+            elements.tokenStatus.textContent = "";
+            setOperationStatus(elements.tokenStatusBadge, "Failed", "failed");
           }
-          const result = await post("/api/token", {
-            orderId: state.order.orderId,
-            code,
-            client_id: state.client.client_id,
-            client_secret: state.client.client_secret,
-          });
-          elements.accessToken.value = result.accessToken;
-          elements.tokenStatus.textContent = result.expiresIn
-            ? `Access token acquired; expires in ${Math.floor(
-                result.expiresIn / 60
-              )} minutes (${result.expiresIn}s).`
-            : "Access token acquired.";
-          elements.authorizationCode.value = "";
-        })
+        )
       );
 
-      elements.send.addEventListener("click", () =>
-        run(elements.send, async () => {
-          const headers = {};
-          if (elements.accessToken.value) {
-            headers.Authorization = `Bearer ${elements.accessToken.value}`;
+      document.querySelectorAll("[data-query]").forEach((sample) => {
+        sample.addEventListener("click", () => {
+          elements.query.value = sample.dataset.query;
+          elements.query.focus();
+        });
+      });
+
+      elements.query.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          if (!elements.send.disabled) {
+            elements.a2aForm.requestSubmit();
           }
-          const result = await post(
-            "/api/message/send",
-            { query: elements.query.value },
-            headers
-          );
-          const response = await waitForA2aTask(result.a2aResponse, headers);
-          elements.sendOutput.textContent = render(response);
-          if (response?.kind === "message" || taskState(response) === "completed") {
-            setSendStatus("Completed", "completed");
-          } else if (taskState(response) === "input-required") {
-            setSendStatus("Input required", "running");
-          } else {
-            setSendStatus("Failed", "failed");
-          }
-        })
-      );
+        }
+      });
+
+      elements.a2aForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        if (elements.send.disabled) {
+          return;
+        }
+        const query = elements.query.value.trim();
+        if (!query) {
+          setSendStatus("Empty", "failed");
+          return;
+        }
+        beginRun(query);
+        run(
+          elements.send,
+          async () => {
+            const headers = {};
+            if (elements.accessToken.value) {
+              headers.Authorization = `Bearer ${elements.accessToken.value}`;
+            }
+            const result = await post(
+              "/api/message/send",
+              { query },
+              headers
+            );
+            const response = await waitForA2aTask(result.a2aResponse, headers, updateInspector);
+            completeRun(response);
+          },
+          failRun
+        );
+      });
 
       elements.cleanup.addEventListener("click", () =>
-        run(elements.cleanup, async () => {
-          const result = await post("/api/cleanup", {
-            orderId: state.order.orderId,
-          });
-          state.order = null;
-          state.client = null;
-          elements.credentials.hidden = true;
-          elements.clientId.textContent = "";
-          elements.clientSecret.textContent = "";
-          elements.orderOutput.textContent = "Cleared";
-          elements.dcrOutput.textContent = "Cleared";
-          elements.authorizationUrl.textContent = "Register a GMA client first";
-          elements.authorizationCode.value = "";
-          elements.tokenStatus.textContent = "";
-          elements.sendOutput.textContent = "Cleared";
-          setSendStatus("Not run");
-          elements.accessToken.value = "";
-          elements.cleanupOutput.textContent = render(result);
-        })
+        run(
+          elements.cleanup,
+          async () => {
+            setOperationStatus(elements.cleanupStatus, "Running…", "running");
+            refreshDependentButtons();
+            const result = await post("/api/cleanup", {
+              orderId: state.order.orderId,
+            });
+            state.order = null;
+            state.client = null;
+            elements.credentials.hidden = true;
+            elements.clientId.textContent = "";
+            elements.clientSecret.textContent = "";
+            elements.orderOutput.hidden = true;
+            elements.dcrOutput.hidden = true;
+            elements.authorizationUrl.textContent = "Register a GMA client first";
+            elements.authorizationCode.value = "";
+            elements.tokenStatus.textContent = "";
+            elements.accessToken.value = "";
+            clearRunInspector();
+            setOperationStatus(elements.orderStatus, "Cleared");
+            setOperationStatus(elements.dcrStatus, "Cleared");
+            setOperationStatus(elements.tokenStatusBadge, "Cleared");
+            setOperationStatus(elements.cleanupStatus, "Complete", "completed");
+            elements.cleanupOutput.hidden = false;
+            elements.cleanupOutput.textContent = render(result);
+            setSendStatus("Idle");
+          },
+          () => setOperationStatus(elements.cleanupStatus, "Failed", "failed")
+        )
       );
+
+      const tabNames = ["workflow", "evidence", "raw"];
+      tabNames.forEach((name) => {
+        elements.tabs[name].addEventListener("click", () => selectTab(name));
+        elements.tabs[name].addEventListener("keydown", (event) => {
+          const currentIndex = tabNames.indexOf(name);
+          let nextIndex = currentIndex;
+          if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+            nextIndex = (currentIndex + 1) % tabNames.length;
+          } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+            nextIndex = (currentIndex - 1 + tabNames.length) % tabNames.length;
+          } else if (event.key === "Home") {
+            nextIndex = 0;
+          } else if (event.key === "End") {
+            nextIndex = tabNames.length - 1;
+          } else {
+            return;
+          }
+          event.preventDefault();
+          selectTab(tabNames[nextIndex], true);
+        });
+      });
+      selectTab("workflow");
+      initializeSidebars();
+
+      function selectTab(name, focus = false) {
+        tabNames.forEach((tabName) => {
+          const selected = tabName === name;
+          elements.tabs[tabName].setAttribute("aria-selected", String(selected));
+          elements.tabs[tabName].tabIndex = selected ? 0 : -1;
+          elements.tabPanels[tabName].hidden = !selected;
+        });
+        if (focus) {
+          elements.tabs[name].focus();
+        }
+      }
+
+      function beginRun(query) {
+        runCount += 1;
+        clearRunInspector();
+        const emptyState = elements.conversation.querySelector(".empty-state");
+        if (emptyState) {
+          emptyState.remove();
+        }
+        appendMessage("user", query, `Run ${runCount}`);
+        const agentMessage = appendMessage(
+          "agent",
+          "The Documentation Agent is working…",
+          `Run ${runCount}`
+        );
+        agentMessage.classList.add("pending");
+        activeRun = { message: agentMessage };
+        elements.conversation.scrollTop = elements.conversation.scrollHeight;
+        setSendStatus("Running…", "running");
+        refreshDependentButtons();
+      }
+
+      function completeRun(response) {
+        const message = responseText(response);
+        const finishedRun = activeRun;
+        activeRun = null;
+        if (finishedRun?.message) {
+          finishedRun.message.classList.remove("pending");
+          finishedRun.message.querySelector(".message-body").textContent = message;
+        }
+        if (response?.kind === "message" || taskState(response) === "completed") {
+          setSendStatus("Completed", "completed");
+        } else if (taskState(response) === "input-required") {
+          setSendStatus("Input required", "running");
+        } else {
+          setSendStatus("Failed", "failed");
+        }
+        updateInspector(response);
+        elements.conversation.scrollTop = elements.conversation.scrollHeight;
+      }
+
+      function failRun(error) {
+        const finishedRun = activeRun;
+        activeRun = null;
+        if (finishedRun?.message) {
+          finishedRun.message.classList.remove("pending");
+          finishedRun.message.classList.add("failed");
+          finishedRun.message.querySelector(".message-body").textContent = error.message;
+        }
+        setSendStatus("Failed", "failed");
+        elements.conversation.scrollTop = elements.conversation.scrollHeight;
+      }
+
+      function appendMessage(role, text, runLabel) {
+        const article = document.createElement("article");
+        article.className = `message ${role}`;
+        const header = document.createElement("div");
+        header.className = "message-header";
+        const label = document.createElement("strong");
+        label.textContent = role === "user" ? "You" : "Documentation Agent";
+        const run = document.createElement("span");
+        run.textContent = runLabel;
+        header.append(label, run);
+        const body = document.createElement("div");
+        body.className = "message-body";
+        body.textContent = text;
+        article.append(header, body);
+        elements.conversation.append(article);
+        return article;
+      }
+
+      function updateInspector(response) {
+        elements.sendOutput.hidden = !response;
+        elements.sendOutput.textContent = render(response);
+        const workflow = workflowMetadata(response);
+        renderWorkflow(response, workflow);
+        renderEvidence(response, workflow);
+      }
+
+      function clearRunInspector() {
+        elements.sendOutput.hidden = true;
+        elements.sendOutput.textContent = "";
+        renderWorkflow(null, null);
+        renderEvidence(null, null);
+      }
+
+      function responseText(response) {
+        const directText = textFromParts(response?.parts);
+        if (directText) {
+          return directText;
+        }
+        const artifacts = Array.isArray(response?.artifacts) ? response.artifacts : [];
+        const artifactText = artifacts
+          .map((artifact) => textFromParts(artifact?.parts))
+          .filter(Boolean)
+          .join("\n\n");
+        if (artifactText) {
+          return artifactText;
+        }
+        return textFromParts(response?.status?.message?.parts) ||
+          `Task state: ${taskState(response) || "unknown"}`;
+      }
+
+      function textFromParts(parts) {
+        if (!Array.isArray(parts)) {
+          return "";
+        }
+        return parts
+          .filter((part) => part?.kind === "text" && typeof part.text === "string")
+          .map((part) => part.text)
+          .join("\n")
+          .trim();
+      }
+
+      function workflowMetadata(response) {
+        const containers = [
+          response?.metadata,
+          response?.status?.metadata,
+          response?.status?.message?.metadata,
+        ];
+        const artifacts = Array.isArray(response?.artifacts) ? response.artifacts : [];
+        for (const artifact of artifacts) {
+          containers.push(artifact?.metadata);
+        }
+        for (const container of containers) {
+          if (!isRecord(container)) {
+            continue;
+          }
+          const metadata = container?.[WORKFLOW_METADATA_KEY];
+          if (isRecord(metadata)) {
+            return metadata;
+          }
+        }
+        return null;
+      }
+
+      function renderWorkflow(response, workflow) {
+        elements.workflowOutput.replaceChildren();
+        if (!response) {
+          return;
+        }
+        if (!workflow) {
+          const note = document.createElement("p");
+          note.className = "inspector-note";
+          note.textContent = "No workflow details.";
+          elements.workflowOutput.append(note);
+          return;
+        }
+        const list = document.createElement("dl");
+        appendReportedDefinition(list, "Retriever", workflow.retriever);
+        if (workflow.searches !== undefined && workflow.searches !== null) {
+          const searches = workflow.search_limit === undefined || workflow.search_limit === null
+            ? displayValue(workflow.searches)
+            : `${displayValue(workflow.searches)} / ${displayValue(workflow.search_limit)}`;
+          appendDefinition(list, "Searches", searches);
+        }
+        appendReportedDefinition(list, "Evidence status", workflow.evidence_status);
+        appendReportedDefinition(list, "LLM requests", workflow.llm_requests);
+        appendReportedDefinition(list, "LLM tokens", workflow.llm_tokens);
+        appendReportedDefinition(list, "Clarification", workflow.clarification_used);
+        appendReportedDefinition(list, "Limits hit", workflow.limits_hit, formatArray);
+        appendReportedDefinition(list, "Decision source", workflow.decision_source);
+        if (list.childElementCount === 0) {
+          const note = document.createElement("p");
+          note.className = "inspector-note";
+          note.textContent = "No workflow details.";
+          elements.workflowOutput.append(note);
+          return;
+        }
+        elements.workflowOutput.append(list);
+      }
+
+      function renderEvidence(response, workflow) {
+        elements.evidenceOutput.replaceChildren();
+        if (!response) {
+          return;
+        }
+        const evidence = workflow?.evidence;
+        if (!Array.isArray(evidence) || evidence.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "inspector-note";
+          empty.textContent = "No references.";
+          elements.evidenceOutput.append(empty);
+          return;
+        }
+        const references = evidence.filter(isRecord);
+        if (references.length === 0) {
+          const empty = document.createElement("p");
+          empty.className = "inspector-note";
+          empty.textContent = "No references.";
+          elements.evidenceOutput.append(empty);
+          return;
+        }
+        references.forEach((reference, index) => {
+          const article = document.createElement("article");
+          article.className = "evidence-card";
+          const title = document.createElement("h3");
+          title.textContent = displayValue(reference.title, `Reference ${index + 1}`);
+          const details = document.createElement("dl");
+          appendDefinition(details, "Search", displayValue(reference.search, index + 1));
+          appendDefinition(details, "Support", displayValue(reference.support));
+          appendDefinition(details, "Source", displayValue(reference.source));
+          appendDefinition(details, "Document ID", displayValue(reference.document_id));
+          appendDefinition(details, "URL", displayValue(reference.url));
+          article.append(title, details);
+          elements.evidenceOutput.append(article);
+        });
+      }
+
+      function appendDefinition(list, term, value) {
+        const row = document.createElement("div");
+        const termElement = document.createElement("dt");
+        termElement.textContent = term;
+        const valueElement = document.createElement("dd");
+        valueElement.textContent = String(value);
+        row.append(termElement, valueElement);
+        list.append(row);
+      }
+
+      function appendReportedDefinition(list, term, value, format = displayValue) {
+        if (value === undefined || value === null || value === "") {
+          return;
+        }
+        appendDefinition(list, term, format(value));
+      }
+
+      function isRecord(value) {
+        return value !== null && typeof value === "object" && !Array.isArray(value);
+      }
+
+      function displayValue(value, fallback = "not reported") {
+        if (value === null || value === undefined || value === "") {
+          return fallback;
+        }
+        if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+          return String(value);
+        }
+        return JSON.stringify(value);
+      }
+
+      function formatArray(value) {
+        if (Array.isArray(value)) {
+          return value.length ? value.map((item) => displayValue(item)).join(", ") : "none";
+        }
+        return value === undefined || value === null ? "not reported" : String(value);
+      }
 
       fetch("/config")
         .then((response) => response.json())
@@ -492,15 +1218,15 @@
         }
       }
 
-      function setSendStatus(text, state = "") {
+      function setSendStatus(text, status = "") {
         elements.sendStatus.textContent = text;
         elements.sendStatus.classList.remove(
           "running",
           "completed",
           "failed"
         );
-        if (state) {
-          elements.sendStatus.classList.add(state);
+        if (status) {
+          elements.sendStatus.classList.add(status);
         }
       }
     </script>

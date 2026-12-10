@@ -35,6 +35,21 @@ from app import (
 )
 
 
+def test_demo_layout_separates_operations_and_a2a_workspace() -> None:
+    html = (Path(__file__).with_name("index.html")).read_text(encoding="utf-8")
+    styles = (Path(__file__).with_name("styles.css")).read_text(encoding="utf-8")
+
+    assert 'class="operations sidebar"' in html
+    assert 'class="chat-workspace"' in html
+    assert 'class="inspector sidebar"' in html
+    assert 'id="workflow-panel"' in html
+    assert 'id="evidence-panel"' in html
+    assert 'id="raw-panel"' in html
+    assert html.count('data-query="') >= 5
+    assert "var(--operations-track, 320px)" in styles
+    assert "var(--inspector-track, 360px)" in styles
+
+
 def test_default_configuration_uses_local_agent_and_mock_dcr(tmp_path: Path) -> None:
     config = DemoConfig.from_env(env={}, config_path=tmp_path / "missing.json")
 
