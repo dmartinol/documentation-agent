@@ -5,7 +5,10 @@ A2A endpoint:
 
 Required credentials are read from Secret {{ .Values.secrets.existingSecret }}.
 OAuth mode additionally requires A2A_AUTH_CLIENT_ID and A2A_AUTH_CLIENT_SECRET;
-they authenticate the agent to the configured introspection endpoint.
+both values authenticate the agent to the configured introspection endpoint.
+
+Set agent.llm.baseUrl and agent.llm.model to the OpenAI-compatible values
+shared with LCORE. Their API key is read as AGENT_LLM_API_KEY from the Secret.
 
 LCORE runs as a sidecar in the same pod and is not exposed by a Service.
 Configure exactly one MCP server through lcore.mcpServers.

@@ -42,20 +42,20 @@ data:
       module: noop
     inference:
       default_provider: openai
-      default_model: {{ .Values.lcore.inference.defaultModel | quote }}
+      default_model: {{ .Values.agent.llm.model | quote }}
       max_infer_iters: {{ .Values.lcore.inference.maxInferIterations }}
       max_tool_calls: {{ .Values.lcore.inference.maxToolCalls }}
       providers:
         - type: openai
           id: openai
           config:
-            api_key: ${env.LCORE_MODEL_API_KEY}
-            base_url: ${env.LCORE_MODEL_BASE_URL}
-          api_key_env: LCORE_MODEL_API_KEY
+            api_key: ${env.AGENT_LLM_API_KEY}
+            base_url: {{ .Values.agent.llm.baseUrl | quote }}
+          api_key_env: AGENT_LLM_API_KEY
           extra:
-            base_url: ${env.LCORE_MODEL_BASE_URL}
+            base_url: {{ .Values.agent.llm.baseUrl | quote }}
           allowed_models:
-            - {{ .Values.lcore.inference.defaultModel | quote }}
+            - {{ .Values.agent.llm.model | quote }}
     mcp_servers:
       - name: {{ $server.name | quote }}
         url: {{ $server.url | quote }}

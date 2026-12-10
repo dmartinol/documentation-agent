@@ -16,16 +16,11 @@ env:
     value: /tmp
   - name: OTEL_SDK_DISABLED
     value: "true"
-  - name: LCORE_MODEL_API_KEY
+  - name: AGENT_LLM_API_KEY
     valueFrom:
       secretKeyRef:
         name: {{ .Values.secrets.existingSecret }}
-        key: {{ .Values.secrets.keys.lcoreModelApiKey }}
-  - name: LCORE_MODEL_BASE_URL
-    valueFrom:
-      secretKeyRef:
-        name: {{ .Values.secrets.existingSecret }}
-        key: {{ .Values.secrets.keys.lcoreModelBaseUrl }}
+        key: {{ .Values.secrets.keys.agentApiKey }}
 readinessProbe:
   tcpSocket:
     port: lcore-http

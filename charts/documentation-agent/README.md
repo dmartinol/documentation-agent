@@ -9,16 +9,14 @@ Ingress.
 Create the required Secret before installing the chart. The Secret must exist
 in the release namespace and must not be committed to Git.
 
-For OAuth deployments, create all five keys:
+For OAuth deployments, create all three keys:
 
 ```sh
 kubectl create namespace documentation-agent
 kubectl -n documentation-agent create secret generic documentation-agent-secrets \
   --from-literal=AGENT_LLM_API_KEY=replace-with-agent-model-key \
   --from-literal=A2A_AUTH_CLIENT_ID=replace-with-introspection-client-id \
-  --from-literal=A2A_AUTH_CLIENT_SECRET=replace-with-introspection-client-secret \
-  --from-literal=LCORE_MODEL_API_KEY=replace-with-lcore-model-key \
-  --from-literal=LCORE_MODEL_BASE_URL=replace-with-lcore-model-base-url
+  --from-literal=A2A_AUTH_CLIENT_SECRET=replace-with-introspection-client-secret
 ```
 
 `A2A_AUTH_CLIENT_ID` and `A2A_AUTH_CLIENT_SECRET` identify the agent's
@@ -27,15 +25,12 @@ credentials when calling `agent.oauth.introspectionUrl`; they are not caller
 credentials and are not clients created through DCR.
 
 For development with `agent.authMode=none`, the OAuth client keys are not
-referenced by the deployment. The agent-model and LCORE-model keys remain
-required:
+referenced by the deployment. The shared model key remains required:
 
 ```sh
 kubectl create namespace documentation-agent
 kubectl -n documentation-agent create secret generic documentation-agent-secrets \
-  --from-literal=AGENT_LLM_API_KEY=replace-with-agent-model-key \
-  --from-literal=LCORE_MODEL_API_KEY=replace-with-lcore-model-key \
-  --from-literal=LCORE_MODEL_BASE_URL=replace-with-lcore-model-base-url
+  --from-literal=AGENT_LLM_API_KEY=replace-with-agent-model-key
 ```
 
 Install the chart:
@@ -48,8 +43,18 @@ helm upgrade --install documentation-agent \
   --values values-staging.yaml.example
 ```
 
+The `AGENT_LLM_API_KEY` Secret key is passed only to the Documentation Agent
+and LCORE containers. Set the non-secret parts of the same model triplet with:
+
+```yaml
+agent:
+  llm:
+    baseUrl: https://model.example.invalid/v1
+    model: replace-with-model
+```
+
 The examples in this directory are starting points. Replace their hosts,
-OAuth settings, model endpoints, and MCP server configuration before use.
+OAuth settings, model values, and MCP server configuration before use.
 
 The chart automatically renders LCORE's delegated
 `authorization_headers.Authorization: oauth` setting. At request time, the
@@ -74,8 +79,6 @@ default keys are:
 - `AGENT_LLM_API_KEY`
 - `A2A_AUTH_CLIENT_ID`
 - `A2A_AUTH_CLIENT_SECRET`
-- `LCORE_MODEL_API_KEY`
-- `LCORE_MODEL_BASE_URL`
 
 `values-secret.yaml.example` selects an existing Secret name; it does not
 create the Secret and must not contain credential values.

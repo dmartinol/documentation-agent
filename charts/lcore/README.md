@@ -3,6 +3,10 @@
 `lcore` supplies the LCORE sidecar templates used by the Documentation Agent
 chart. It is a library chart and is not intended to be installed by itself.
 
+LCORE does not expose separate model settings. It reuses the deployment-owned
+`agent.llm.baseUrl` and `agent.llm.model` values, and reads the same
+`AGENT_LLM_API_KEY` secret key as the Documentation Agent container.
+
 ## Red Hat Documentation MCP
 
 LCORE requires exactly one administrator-configured MCP server. To use the

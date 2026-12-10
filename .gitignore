@@ -1,4 +1,6 @@
 .env
+.env.stage
+.env.prod
 .venv/
 __pycache__/
 *.py[cod]

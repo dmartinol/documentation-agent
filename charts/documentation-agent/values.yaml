@@ -28,6 +28,7 @@ agent:
       extensionUri: ""
       registrationEndpoint: ""
   llm:
+    # One deployment-owned model triplet shared by the agent and LCORE.
     baseUrl: ""
     model: ""
     timeoutSeconds: 60
@@ -76,7 +77,6 @@ lcore:
     pullPolicy: IfNotPresent
   port: 8080
   inference:
-    defaultModel: ""
     maxInferIterations: 5
     maxToolCalls: 3
   mcpServers:
@@ -106,8 +106,6 @@ secrets:
     agentApiKey: AGENT_LLM_API_KEY
     oauthClientId: A2A_AUTH_CLIENT_ID
     oauthClientSecret: A2A_AUTH_CLIENT_SECRET
-    lcoreModelApiKey: LCORE_MODEL_API_KEY
-    lcoreModelBaseUrl: LCORE_MODEL_BASE_URL
 
 networkPolicy:
   enabled: false

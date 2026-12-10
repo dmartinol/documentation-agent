@@ -2,8 +2,8 @@
 
 `documentation-agent` is a platform-neutral A2A service extracted from the
 Knowledge Search Agent. The agent owns clarification, query strategy,
-synthesis, and output rendering. LCORE remains a retrieval-only sidecar that
-queries exactly one configured MCP server.
+synthesis, and output rendering. LCORE remains the retrieval sidecar and
+uses the same deployment-configured model provider for its sidecar processing.
 
 ## Runtime contract
 
@@ -12,6 +12,8 @@ queries exactly one configured MCP server.
 - Kubernetes exposure: one agent Service and optional Ingress; no LCORE Service.
 - Authentication: OAuth token introspection outside development.
 - Development: `AGENT_ENV=dev` and `AUTH_MODE=none` with one local MCP server.
+- Model: one administrator-configured OpenAI-compatible `model`, base URL, and
+  API key are shared by the Documentation Agent and LCORE.
 - Caller credentials: validated, bound to one A2A task, and forwarded unchanged
   in `MCP-HEADERS` only to the configured MCP server.
 - Chart: `charts/documentation-agent`, with LCORE templates supplied by the

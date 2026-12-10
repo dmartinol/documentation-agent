@@ -4,14 +4,15 @@
 
 The Documentation Agent is a separate A2A service. It accepts A2A requests and
 uses an LCORE sidecar in the same Kubernetes pod. LCORE retrieves through
-exactly one configured MCP server. The agent and LCORE communicate over
-loopback; only the agent is exposed by a Service and Ingress.
+exactly one configured MCP server. Both containers may use one
+deployment-owned OpenAI-compatible model triplet. The agent and LCORE
+communicate over loopback; only the agent is exposed by a Service and Ingress.
 
 ~~~mermaid
 sequenceDiagram
     participant Caller as Calling agent
     participant Agent as Documentation Agent
-    participant LLM as Agent-owned model
+    participant LLM as Shared deployment-owned model
     participant LCORE as LCORE sidecar
     participant MCP as One configured MCP server
 
@@ -20,6 +21,7 @@ sequenceDiagram
     Agent->>LLM: typed tool-loop turn
     LLM-->>Agent: clarify or search_documentation(query)
     Agent->>LCORE: A2A JSON-RPC query and MCP-HEADERS
+    LCORE->>LLM: process retrieval with shared model triplet
     LCORE->>MCP: retrieve with task-bound caller token
     MCP-->>LCORE: results
     LCORE-->>Agent: answer text and structured references
@@ -35,10 +37,12 @@ sequenceDiagram
 | Control | Documentation Agent | Clarification, query strategy, follow-up decisions, synthesis, formatting, output validation, workflow limits |
 | Data | LCORE | Retrieval execution for one configured MCP server |
 
-The agent's LLM is an agent-owned OpenAI-compatible provider. LCORE is not the
-agent's model gateway. The agent never sends its decision prompts,
-consolidation requests, caller tokens, or metadata to LCORE except the
-documented `MCP-HEADERS` credential envelope for the configured MCP server.
+The agent controls its reasoning through a deployment-owned OpenAI-compatible
+provider, and the same administrator-configured base URL, model, and API key
+may be configured in both containers. LCORE is not the agent's model gateway.
+The agent never sends its decision prompts, consolidation requests, caller
+tokens, or metadata to LCORE except the documented `MCP-HEADERS` credential
+envelope for the configured MCP server.
 
 ## Authentication
 

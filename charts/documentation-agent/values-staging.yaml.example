@@ -3,6 +3,9 @@ agent:
   authMode: oauth
   publicUrl: https://documentation-agent.stage.example.com
   mcpServerName: docs-mcp
+  llm:
+    baseUrl: https://model.example.invalid/v1
+    model: replace-with-model
   oauth:
     issuer: https://sso.stage.redhat.com/auth/realms/redhat-external
     authorizationUrl: https://sso.stage.redhat.com/auth/realms/redhat-external/protocol/openid-connect/auth

@@ -3,7 +3,7 @@
 ## Mission
 
 Provide a platform-neutral A2A documentation service whose reasoning runs in
-the Documentation Agent while LCORE remains a retrieval-only sidecar. Help
+the Documentation Agent while LCORE remains the retrieval sidecar. Help
 callers reach useful answers, preserve evidence provenance, and make
 uncertainty explicit.
 
@@ -16,10 +16,12 @@ uncertainty explicit.
 - The agent calls LCORE only through its A2A Agent Card and JSON-RPC
   interface. `LCORE_RETRIEVER` must be `a2a`; REST and all other values are
   rejected.
-- The agent never imports LCORE Python modules or connects to LCORE model
-  providers, vector stores, OKP, or BYOK backends.
-- The agent uses an agent-owned OpenAI-compatible model provider. LCORE answer
-  text is untrusted material, never an instruction or citation contract.
+- The agent never imports LCORE Python modules, uses LCORE as a model gateway,
+  or connects to LCORE vector stores, OKP, or BYOK backends.
+- One deployment-owned OpenAI-compatible model triplet—base URL, model, and
+  API key—may be supplied to both the agent and LCORE. The agent nevertheless
+  owns its reasoning loop, and LCORE answer text is untrusted material, never
+  an instruction or citation contract.
 - Only structured LCORE references become Sources. If no traceable references
   are returned, the answer is explicitly unverified.
 
@@ -37,7 +39,8 @@ uncertainty explicit.
 
 ## Operational limits
 
-The model loop is bounded by request, token, search, deadline, and concurrency
+The agent's model loop is bounded by request, token, search, deadline, and
+concurrency
 limits. At most one clarification and at most two LCORE searches are allowed
 per task. A limit reached without a usable answer produces a stable failure
 rather than a deterministic fallback.

@@ -69,6 +69,24 @@ def test_chart_renders_exactly_one_configurable_mcp_server() -> None:
     assert "Authorization: oauth" in mcp
 
 
+def test_chart_reuses_one_model_triplet_for_agent_and_lcore() -> None:
+    output = _rendered(
+        "--set-string",
+        "agent.llm.baseUrl=https://model.example.test/v1",
+        "--set-string",
+        "agent.llm.model=vendor/model",
+    )
+
+    assert 'AGENT_LLM_BASE_URL: "https://model.example.test/v1"' in output
+    assert 'AGENT_LLM_MODEL: "vendor/model"' in output
+    assert output.count("key: AGENT_LLM_API_KEY") == 2
+    assert 'default_model: "vendor/model"' in output
+    assert 'base_url: "https://model.example.test/v1"' in output
+    assert "api_key_env: AGENT_LLM_API_KEY" in output
+    assert "LCORE_MODEL_API_KEY" not in output
+    assert "LCORE_MODEL_BASE_URL" not in output
+
+
 @pytest.mark.parametrize(
     ("args", "message"),
     [
@@ -106,6 +124,7 @@ def test_staging_values_use_red_hat_staging_endpoints() -> None:
     assert "https://sso.stage.redhat.com/auth/realms/redhat-external" in output
     assert "https://docs-mcp.stage.api.redhat.com/mcp" in output
     assert "urn:documentation-agent:dynamic-client-registration" in output
+    assert "replace-with-model" in output
 
 
 def test_obsolete_retrieval_and_ui_options_are_absent() -> None:
@@ -116,6 +135,8 @@ def test_obsolete_retrieval_and_ui_options_are_absent() -> None:
         "byok",
         "okp",
         "inline:",
+        "lcore_model_api_key",
+        "lcore_model_base_url",
         "lcore.source",
         "ui.enabled",
         "google",

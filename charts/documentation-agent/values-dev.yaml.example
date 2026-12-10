@@ -2,6 +2,9 @@ agent:
   environment: dev
   authMode: none
   publicUrl: http://127.0.0.1:8081
+  llm:
+    baseUrl: https://model.example.invalid/v1
+    model: replace-with-model
 
 ingress:
   enabled: false
