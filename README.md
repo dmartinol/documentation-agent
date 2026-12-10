@@ -49,8 +49,18 @@ When the real external URL is known, update `PUBLIC_URL` in the environment
 file and rerun the deployment script. The chart uses a ConfigMap checksum and
 automatically restarts the agent when `PUBLIC_URL` changes.
 
-`make build` uses Podman when it is installed and falls back to Docker.
-Override the container engine with `CONTAINER_ENGINE=<command>`.
+Build and push the agent image with:
+
+```sh
+make push-image
+```
+
+Images default to the `linux/amd64` platform expected by the deployment
+cluster. Override the platform with `IMAGE_PLATFORM` when needed, the
+repository and tag with `IMAGE_REPOSITORY` and `IMAGE_TAG`, or set the matching
+`AGENT_IMAGE_REPOSITORY` and `AGENT_IMAGE_TAG` values in the deployment
+environment file. Build and push use Podman when it is installed and fall back
+to Docker. Override the container engine with `CONTAINER_ENGINE=<command>`.
 
 ## Helm chart publication
 

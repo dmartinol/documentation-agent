@@ -66,6 +66,11 @@ agent:
 The examples in this directory are starting points. Replace their hosts,
 OAuth settings, model values, and MCP server configuration before use.
 
+From a repository checkout, build and push the agent image before setting
+`agent.image.repository` and `agent.image.tag` to a registry-reachable
+reference. The convenience deployment script reads these values from the
+optional `AGENT_IMAGE_REPOSITORY` and `AGENT_IMAGE_TAG` environment variables.
+
 The chart automatically renders LCORE's delegated
 `authorization_headers.Authorization: oauth` setting. At request time, the
 Documentation Agent supplies the task-bound `Authorization: Bearer

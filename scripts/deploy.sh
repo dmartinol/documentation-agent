@@ -127,8 +127,8 @@ trap 'rm -f "$deployment_values"' EXIT
   printf '%s\n' \
     'agent:' \
     '  image:' \
-    "    repository: \"${AGENT_IMAGE_REPOSITORY:-documentation-agent}\"" \
-    "    tag: \"${AGENT_IMAGE_TAG:-0.1.0}\"" \
+    "    repository: \"${AGENT_IMAGE_REPOSITORY:-quay.io/dmartino/documentation-agent}\"" \
+    "    tag: \"${AGENT_IMAGE_TAG:-dev}\"" \
     "  environment: \"$AGENT_ENV\"" \
     "  authMode: \"$AUTH_MODE\"" \
     "  publicUrl: \"$PUBLIC_URL\"" \
