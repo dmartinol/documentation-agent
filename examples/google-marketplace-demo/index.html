@@ -26,6 +26,7 @@
           <div><dt>DCR endpoint</dt><dd id="dcr-endpoint">Loading…</dd></div>
           <div><dt>DCR mode</dt><dd id="dcr-mode">Loading…</dd></div>
           <div><dt>GMA credentials</dt><dd id="gma-credentials">Loading…</dd></div>
+          <div><dt>GMA organization ID</dt><dd id="gma-org-id">Loading…</dd></div>
         </dl>
       </section>
 
@@ -90,7 +91,8 @@
         </div>
         <p>
           Cancels the simulated order and clears browser state. OAuth client
-          deletion is not implemented by the current DCR endpoint.
+          cleanup follows the active provider: GMA clients are deleted, mock
+          cleanup is simulated, and RFC DCR has no standard deletion endpoint.
         </p>
         <pre id="cleanup-output" class="output">Not run</pre>
       </section>
@@ -111,6 +113,7 @@
         dcrProviderLabel: document.querySelector("#dcr-provider-label"),
         dcrProviderDescription: document.querySelector("#dcr-provider-description"),
         gmaCredentials: document.querySelector("#gma-credentials"),
+        gmaOrgId: document.querySelector("#gma-org-id"),
         discover: document.querySelector("#discover-button"),
         discoveryOutput: document.querySelector("#discovery-output"),
         order: document.querySelector("#order-button"),
@@ -142,10 +145,15 @@
           const credentialStatus = config.gmaCredentialsConfigured
             ? "GMA credentials are configured"
             : "GMA credentials are missing";
+          const orgStatus = config.gmaOrgIdConfigured
+            ? "its configured GMA organization ID"
+            : "a missing GMA organization ID";
           elements.dcrProviderDescription.textContent =
             `Using the Red Hat SSO GMA provider at ${config.dcrEndpoint}. ` +
-            `${credentialStatus}. This provider creates an OAuth tenant for ` +
-            "the simulated Marketplace order.";
+            `${credentialStatus}, and ${orgStatus}. Registration sends the ` +
+            "configured organization ID; the simulated Marketplace order ID " +
+            "is only used in the generated client name. Cleanup deletes the " +
+            "registered GMA client when one exists.";
         } else {
           elements.dcrProviderDescription.textContent =
             `Using the RFC DCR provider at ${config.dcrEndpoint}.`;
@@ -268,6 +276,9 @@
           elements.gmaCredentials.textContent = config.gmaCredentialsConfigured
             ? "configured"
             : "not configured";
+          elements.gmaOrgId.textContent = config.gmaOrgIdConfigured
+            ? "configured"
+            : "not configured";
           renderDcrProvider(config);
         })
         .catch(() => {
@@ -277,6 +288,7 @@
           elements.dcrEndpoint.textContent = "unavailable";
           elements.dcrMode.textContent = "unavailable";
           elements.gmaCredentials.textContent = "unavailable";
+          elements.gmaOrgId.textContent = "unavailable";
           elements.dcrProviderLabel.textContent = "(unavailable)";
           elements.dcrProviderDescription.textContent =
             "Could not load the active DCR provider.";

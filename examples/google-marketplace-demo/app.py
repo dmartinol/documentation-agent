@@ -40,6 +40,7 @@ class DemoConfig:
     dcr_handler_url: str
     dcr_provider: str
     gma_token_url: str
+    gma_org_id: str
     gma_client_id: str
     gma_client_secret: str = field(repr=False, compare=False)
     redirect_uri: str
@@ -80,6 +81,10 @@ class DemoConfig:
             environment.get("GOOGLE_MARKETPLACE_GMA_TOKEN_URL")
             or file_config.get("gma_token_url")
             or DEFAULT_GMA_TOKEN_URL
+        )
+        gma_org_id = (
+            environment.get("GOOGLE_MARKETPLACE_GMA_ORG_ID")
+            or _config_text(file_config, "gma_org_id")
         )
         redirect_uri = (
             environment.get("GOOGLE_MARKETPLACE_REDIRECT_URI")
@@ -129,6 +134,7 @@ class DemoConfig:
             dcr_handler_url=dcr_handler_url,
             dcr_provider=dcr_provider,
             gma_token_url=_normalize_url(gma_token_url),
+            gma_org_id=gma_org_id,
             gma_client_id=(
                 environment.get("GOOGLE_MARKETPLACE_GMA_CLIENT_ID")
                 or file_gma_client_id
@@ -245,13 +251,14 @@ def build_rfc_dcr_request(order: Mapping[str, Any]) -> dict[str, Any]:
 def build_gma_registration(
     order: Mapping[str, Any],
     *,
+    org_id: str,
     redirect_uri: str,
     client_name_prefix: str,
 ) -> dict[str, Any]:
     order_id = order["orderId"]
     return {
         "name": f"{client_name_prefix}{order_id}",
-        "orgId": order_id,
+        "orgId": org_id,
         "redirectUris": [redirect_uri],
     }
 
@@ -334,10 +341,16 @@ def upstream_json(
 def register_gma_client(
     config: DemoConfig, order: Mapping[str, Any]
 ) -> dict[str, Any]:
-    if not config.gma_client_id or not config.gma_client_secret:
+    missing_settings = []
+    if not config.gma_org_id:
+        missing_settings.append("GOOGLE_MARKETPLACE_GMA_ORG_ID")
+    if not config.gma_client_id:
+        missing_settings.append("GOOGLE_MARKETPLACE_GMA_CLIENT_ID")
+    if not config.gma_client_secret:
+        missing_settings.append("GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET")
+    if missing_settings:
         raise DemoServerError(
-            "GMA mode requires GOOGLE_MARKETPLACE_GMA_CLIENT_ID and "
-            "GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET",
+            "GMA mode requires: " + ", ".join(missing_settings),
             status=400,
         )
 
@@ -345,6 +358,7 @@ def register_gma_client(
 
     registration = build_gma_registration(
         order,
+        org_id=config.gma_org_id,
         redirect_uri=config.redirect_uri,
         client_name_prefix=config.client_name_prefix,
     )
@@ -489,6 +503,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                     "gmaCredentialsConfigured": (
                         self.demo_config.has_gma_credentials
                     ),
+                    "gmaOrgIdConfigured": bool(self.demo_config.gma_org_id),
                 }
             )
         elif self.path == "/health":
@@ -719,9 +734,23 @@ def _upstream_error_detail(error: HTTPError) -> str:
         body = error.read(MAX_REQUEST_BYTES)
         detail = json.loads(body)
         if isinstance(detail, dict):
-            message = detail.get("detail") or detail.get("error")
-            if isinstance(message, str):
-                return message
+            safe_fields: list[str] = []
+            for key in (
+                "error",
+                "error_description",
+                "detail",
+                "message",
+                "field",
+            ):
+                value = detail.get(key)
+                if (
+                    isinstance(value, str)
+                    and value
+                    and value not in safe_fields
+                ):
+                    safe_fields.append(value)
+            if safe_fields:
+                return ": ".join(safe_fields)
     except (OSError, UnicodeError, json.JSONDecodeError):
         pass
     return error.reason or "no details"

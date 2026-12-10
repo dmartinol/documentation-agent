@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
+from urllib.error import HTTPError
 
+import app
 import pytest
 from app import (
     DEFAULT_A2A_ENDPOINT,
@@ -18,6 +21,8 @@ from app import (
     build_message_send_request,
     build_mock_dcr_response,
     build_rfc_dcr_request,
+    delete_gma_client,
+    gma_delete_url,
     normalize_gma_response,
     register_gma_client,
 )
@@ -118,6 +123,7 @@ def test_gma_credentials_can_use_ignored_local_config_file(
         json.dumps(
             {
                 "dcr_provider": "gma",
+                "gma_org_id": "file-org-id",
                 "gma_client_id": "file-client-id",
                 "gma_client_secret": "file-client-secret",
             }
@@ -129,6 +135,7 @@ def test_gma_credentials_can_use_ignored_local_config_file(
 
     assert config.gma_client_id == "file-client-id"
     assert config.gma_client_secret == "file-client-secret"
+    assert config.gma_org_id == "file-org-id"
     assert config.has_gma_credentials
 
 
@@ -140,6 +147,7 @@ def test_environment_gma_credentials_override_local_config_file(
         json.dumps(
             {
                 "dcr_provider": "gma",
+                "gma_org_id": "file-org-id",
                 "gma_client_id": "file-client-id",
                 "gma_client_secret": "file-client-secret",
             }
@@ -151,12 +159,14 @@ def test_environment_gma_credentials_override_local_config_file(
         env={
             "GOOGLE_MARKETPLACE_GMA_CLIENT_ID": "environment-client-id",
             "GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET": "environment-client-secret",
+            "GOOGLE_MARKETPLACE_GMA_ORG_ID": "environment-org-id",
         },
         config_path=config_path,
     )
 
     assert config.gma_client_id == "environment-client-id"
     assert config.gma_client_secret == "environment-client-secret"
+    assert config.gma_org_id == "environment-org-id"
 
 
 def test_gma_registration_and_response_use_provider_protocol() -> None:
@@ -164,6 +174,7 @@ def test_gma_registration_and_response_use_provider_protocol() -> None:
 
     registration = build_gma_registration(
         order,
+        org_id="example-org-id",
         redirect_uri=DEFAULT_REDIRECT_URI,
         client_name_prefix="documentation-agent-demo-",
     )
@@ -177,7 +188,7 @@ def test_gma_registration_and_response_use_provider_protocol() -> None:
 
     assert registration == {
         "name": "documentation-agent-demo-order-1",
-        "orgId": "order-1",
+        "orgId": "example-org-id",
         "redirectUris": [DEFAULT_REDIRECT_URI],
     }
     assert token_request == {
@@ -195,7 +206,7 @@ def test_gma_registration_and_response_use_provider_protocol() -> None:
     }
 
 
-def test_gma_mode_requires_credentials_before_network_call(
+def test_gma_mode_requires_org_id_and_credentials_before_network_call(
     tmp_path: Path,
 ) -> None:
     config = DemoConfig.from_env(
@@ -205,6 +216,102 @@ def test_gma_mode_requires_credentials_before_network_call(
 
     with pytest.raises(DemoServerError, match="GMA mode requires"):
         register_gma_client(config, {"orderId": "order-1"})
+
+
+def test_gma_mode_reports_each_missing_required_setting(
+    tmp_path: Path,
+) -> None:
+    config = DemoConfig.from_env(
+        env={"GOOGLE_MARKETPLACE_DCR_PROVIDER": "gma"},
+        config_path=tmp_path / "missing.json",
+    )
+
+    with pytest.raises(
+        DemoServerError,
+        match=(
+            r"GOOGLE_MARKETPLACE_GMA_ORG_ID, "
+            r"GOOGLE_MARKETPLACE_GMA_CLIENT_ID, "
+            r"GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET"
+        ),
+    ):
+        register_gma_client(config, {"orderId": "order-1"})
+
+
+def test_registered_client_state_is_bound_to_active_order() -> None:
+    state = DemoState()
+    order = state.create_order()
+
+    assert state.registered_client_for(order["orderId"]) is None
+    assert state.set_registered_client(order["orderId"], "client-1", "gma")
+    assert state.registered_client_for(order["orderId"]) == {
+        "orderId": order["orderId"],
+        "clientId": "client-1",
+        "provider": "gma",
+    }
+    state.clear_registered_client(order["orderId"])
+    assert state.registered_client_for(order["orderId"]) is None
+
+
+def test_gma_delete_url_encodes_client_id(tmp_path: Path) -> None:
+    config = _gma_config(tmp_path)
+
+    assert (
+        gma_delete_url(config, "client/id one")
+        == f"{DEFAULT_GMA_API_URL}/client%2Fid%20one"
+    )
+
+
+def test_gma_delete_client_sends_authorized_delete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _gma_config(tmp_path)
+    requests = []
+
+    class SuccessfulResponse:
+        status = 204
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def read(self, _size):
+            return b""
+
+    def fake_urlopen(request, timeout):
+        requests.append((request, timeout))
+        return SuccessfulResponse()
+
+    monkeypatch.setattr(app, "get_gma_access_token", lambda _config: "token-1")
+    monkeypatch.setattr(app, "urlopen", fake_urlopen)
+
+    assert delete_gma_client(config, "client-1") == "deleted"
+    request, timeout = requests[0]
+    assert request.get_method() == "DELETE"
+    assert request.full_url == f"{DEFAULT_GMA_API_URL}/client-1"
+    assert request.get_header("Authorization") == "Bearer token-1"
+    assert timeout == config.request_timeout
+
+
+def test_gma_delete_client_treats_404_as_already_deleted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = _gma_config(tmp_path)
+
+    def fake_urlopen(*_args, **_kwargs):
+        raise HTTPError(
+            config.dcr_handler_url,
+            404,
+            "Not Found",
+            {"Content-Type": "application/json"},
+            io.BytesIO(b'{"error":"not_found"}'),
+        )
+
+    monkeypatch.setattr(app, "get_gma_access_token", lambda _config: "token-1")
+    monkeypatch.setattr(app, "urlopen", fake_urlopen)
+
+    assert delete_gma_client(config, "client-1") == "already_deleted"
 
 
 def test_rfc_request_and_mock_response_contain_credentials() -> None:
@@ -243,3 +350,15 @@ def test_invalid_upstream_urls_are_rejected(
             env={field: "ftp://invalid.example"},
             config_path=tmp_path / "missing.json",
         )
+
+
+def _gma_config(tmp_path: Path) -> DemoConfig:
+    return DemoConfig.from_env(
+        env={
+            "GOOGLE_MARKETPLACE_DCR_PROVIDER": "gma",
+            "GOOGLE_MARKETPLACE_GMA_ORG_ID": "org-id",
+            "GOOGLE_MARKETPLACE_GMA_CLIENT_ID": "admin-client",
+            "GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET": "admin-secret",
+        },
+        config_path=tmp_path / "missing.json",
+    )

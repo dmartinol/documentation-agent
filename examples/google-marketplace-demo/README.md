@@ -55,9 +55,9 @@ To use a local file instead, copy `config.example.json` to `config.json`, edit
 it, and restart the demo. `config.json` is ignored by Git.
 
 For local convenience, the ignored `config.json` may also contain
-`gma_client_id` and `gma_client_secret`. Environment variables still take
-precedence. Never put real credentials in `config.example.json` or commit
-`config.json`.
+`gma_org_id`, `gma_client_id`, and `gma_client_secret`. Environment variables
+still take precedence. Never put real credentials in `config.example.json` or
+commit `config.json`.
 
 ## Mock and remote DCR
 
@@ -74,6 +74,7 @@ administrative credentials:
 ```sh
 GOOGLE_MARKETPLACE_AGENT_URL=https://agent.example \
 GOOGLE_MARKETPLACE_DCR_PROVIDER=gma \
+GOOGLE_MARKETPLACE_GMA_ORG_ID=<gma-org-id> \
 GOOGLE_MARKETPLACE_GMA_CLIENT_ID=<gma-client-id> \
 GOOGLE_MARKETPLACE_GMA_CLIENT_SECRET=<gma-client-secret> \
 uv run python examples/google-marketplace-demo/app.py
@@ -93,7 +94,7 @@ client-credentials token with scope `api.iam.clients.gma`, then posts:
 ```json
 {
   "name": "documentation-agent-demo-<order-id>",
-  "orgId": "<order-id>",
+  "orgId": "<configured-gma-org-id>",
   "redirectUris": ["https://vertexaisearch.cloud.google.com/oauth-redirect"]
 }
 ```
@@ -101,10 +102,10 @@ client-credentials token with scope `api.iam.clients.gma`, then posts:
 The GMA response fields `clientId` and `secret` are normalized in the UI to
 `client_id` and `client_secret`. Override the redirect URI or client-name
 prefix with `GOOGLE_MARKETPLACE_REDIRECT_URI` and
-`GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX`. GMA credentials can come from the
-environment or the Git-ignored local config file; the UI shows the active DCR
-provider, endpoint, and whether GMA credentials are configured, but never
-displays their values.
+`GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX`. The GMA organization ID and credentials
+can come from the environment or the Git-ignored local config file; the UI shows
+the active DCR provider, endpoint, and whether these GMA settings are configured,
+but never displays their values.
 
 If an absolute `GOOGLE_MARKETPLACE_DCR_URL` ends in
 `/apis/beta/acs/v1`, the demo auto-selects GMA mode. A non-GMA absolute URL
@@ -120,9 +121,13 @@ defaults to RFC DCR for compatibility with other handlers; set
   memory only; they are not written to disk or logged.
 - The optional bearer token is sent through the local proxy to the configured
   A2A endpoint and is not persisted or logged.
-- Cleanup cancels the order and clears all UI fields and state. It does not
-  delete the OAuth client. The local mock has no remote client, and real GMA
-  cleanup is intentionally not implemented in this demo.
+- Cleanup cancels the order and clears all UI fields and state.
+- In GMA mode, cleanup deletes the registered client through
+  `DELETE <gma-tenant-api>/<client_id>` before clearing local state. A `204`
+  response means the client was deleted; `404` is treated as already deleted.
+- The local mock has no remote client, so cleanup is simulated there. RFC-only
+  mode also does not delete a client because RFC 7591 registration does not
+  define a standard deletion endpoint.
 
 ## Tests
 
