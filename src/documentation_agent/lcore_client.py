@@ -343,6 +343,12 @@ def _advertises_jsonrpc(card: AgentCard) -> bool:
 
 
 def _result_from_task(task: Task) -> LcoreResult:
+    if task.status.state is TaskState.auth_required:
+        raise LcoreError(
+            LcoreErrorKind.AUTH_ERROR,
+            "LCORE task requires authorization for its MCP source",
+            task_state=task.status.state.value,
+        )
     if task.status.state is not TaskState.completed:
         state = task.status.state.value
         raise LcoreError(

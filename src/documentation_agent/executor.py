@@ -62,8 +62,8 @@ LCORE_ERROR_MESSAGES = {
         "The upstream retrieval service returned an unusable response."
     ),
     LcoreErrorKind.AUTH_ERROR: (
-        "The upstream retrieval service could not authorize its source. "
-        "Check the MCP credential configured for this deployment."
+        "The documentation source rejected this request's sign-in. Sign in "
+        "with credentials accepted by the configured source and try again."
     ),
 }
 AGENT_ERROR_MESSAGES = {

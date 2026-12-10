@@ -20,5 +20,7 @@
 
 Model unavailability, model timeout, malformed model output, and exhausted
 model limits fail the task. LCORE card, protocol, transport, response, and
-authorization failures are normalized into stable categories. There is no
-deterministic answer fallback.
+authorization failures are normalized into stable categories. LCORE
+`auth-required` tasks become `auth_error`; LCORE `failed` and `rejected` tasks
+remain `task_not_completed` unless a more specific protocol error is present.
+There is no deterministic answer fallback.

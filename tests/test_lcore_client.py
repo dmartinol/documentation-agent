@@ -339,6 +339,20 @@ async def test_failed_task_is_normalized(settings: Settings) -> None:
     assert exc_info.value.task_state == "failed"
 
 
+async def test_auth_required_task_is_normalized_as_authorization_failure(
+    settings: Settings,
+) -> None:
+    fake = FakeLcore(
+        rpc=_rpc_result(_task_result(state="auth-required", artifacts=[]))
+    )
+
+    with pytest.raises(LcoreError) as exc_info:
+        await _search(settings, fake)
+
+    assert exc_info.value.kind is LcoreErrorKind.AUTH_ERROR
+    assert exc_info.value.task_state == "auth-required"
+
+
 async def test_completed_task_without_text_is_invalid(
     settings: Settings,
 ) -> None:
