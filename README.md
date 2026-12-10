@@ -29,6 +29,26 @@ uv sync --frozen
 make ci
 ```
 
+To deploy the chart to `knowledge-agent-demo`, provide a populated environment
+file:
+
+```sh
+scripts/deploy.sh .env.stage
+```
+
+The namespace must already exist; the deployment script does not create it.
+
+For temporary local access, set `PUBLIC_URL=http://localhost:8888`. The script
+disables the external Ingress for local URLs; use:
+
+```sh
+kubectl -n knowledge-agent-demo port-forward svc/documentation-agent 8888:80
+```
+
+When the real external URL is known, update `PUBLIC_URL` in the environment
+file and rerun the deployment script. The chart uses a ConfigMap checksum and
+automatically restarts the agent when `PUBLIC_URL` changes.
+
 `make build` uses Podman when it is installed and falls back to Docker.
 Override the container engine with `CONTAINER_ENGINE=<command>`.
 

@@ -6,6 +6,16 @@ Ingress.
 
 ## Install
 
+When using this chart directly from a repository checkout, materialize the
+local LCORE dependency before linting, templating, packaging, or installing:
+
+```sh
+helm dependency update --skip-refresh charts/documentation-agent
+```
+
+Helm writes the generated dependency archive under `charts/`; that archive is
+not committed to Git.
+
 Create the required Secret before installing the chart. The Secret must exist
 in the release namespace and must not be committed to Git.
 

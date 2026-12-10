@@ -15,6 +15,17 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(scope="session", autouse=True)
+def chart_dependency() -> None:
+    result = subprocess.run(
+        ["helm", "dependency", "update", "--skip-refresh", str(CHART)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
 def _render(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["helm", "template", "test", str(CHART), *args],
@@ -85,6 +96,14 @@ def test_chart_reuses_one_model_triplet_for_agent_and_lcore() -> None:
     assert "api_key_env: AGENT_LLM_API_KEY" in output
     assert "LCORE_MODEL_API_KEY" not in output
     assert "LCORE_MODEL_BASE_URL" not in output
+
+
+def test_chart_dependency_is_materialized_without_a_symlink() -> None:
+    result = _render()
+
+    assert "found symbolic link" not in result.stderr
+    assert not (CHART / "charts" / "lcore").exists()
+    assert list((CHART / "charts").glob("lcore-*.tgz"))
 
 
 @pytest.mark.parametrize(

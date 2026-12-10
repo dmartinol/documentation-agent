@@ -69,6 +69,7 @@ jobs:
           stage="$(mktemp -d)"
           cp -R charts "$stage/charts"
           chart="$stage/charts/documentation-agent"
+          helm dependency update --skip-refresh "$chart"
           sed -i "s/^version:.*/version: $CI_VERSION/" "$chart/Chart.yaml"
           helm package "$chart" --destination dist
           sed -i "s/^version:.*/version: $SNAPSHOT_VERSION/" "$chart/Chart.yaml"
