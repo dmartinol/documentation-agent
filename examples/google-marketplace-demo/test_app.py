@@ -25,8 +25,10 @@ from app import (
     build_message_send_request,
     build_mock_dcr_response,
     build_rfc_dcr_request,
+    build_task_get_request,
     delete_gma_client,
     gma_delete_url,
+    normalize_a2a_response,
     normalize_gma_response,
     normalize_gma_token_response,
     register_gma_client,
@@ -433,10 +435,46 @@ def test_message_send_request_uses_a2a_jsonrpc_shape() -> None:
 
     assert request["jsonrpc"] == "2.0"
     assert request["method"] == "message/send"
-    assert request["id"] == request["params"]["message"]["messageId"]
+    assert request["params"]["configuration"] == {
+        "blocking": False,
+        "acceptedOutputModes": ["text/plain"],
+    }
     assert request["params"]["message"]["parts"] == [
         {"kind": "text", "text": "How do routes work?"}
     ]
+
+
+def test_task_get_request_uses_a2a_jsonrpc_shape() -> None:
+    request = build_task_get_request("task-1")
+
+    assert request["jsonrpc"] == "2.0"
+    assert request["method"] == "tasks/get"
+    assert request["params"] == {"id": "task-1"}
+
+
+def test_a2a_response_envelope_is_unwrapped() -> None:
+    task = {
+        "kind": "task",
+        "id": "task-1",
+        "status": {"state": "submitted"},
+    }
+
+    assert normalize_a2a_response(
+        {"jsonrpc": "2.0", "id": "request-1", "result": task}
+    ) == task
+
+
+def test_a2a_jsonrpc_error_is_normalized() -> None:
+    response = {
+        "jsonrpc": "2.0",
+        "id": "request-1",
+        "error": {"code": -32001, "message": "Task not found"},
+    }
+
+    with pytest.raises(
+        DemoServerError, match="JSON-RPC error: Task not found"
+    ):
+        normalize_a2a_response(response)
 
 
 @pytest.mark.parametrize(

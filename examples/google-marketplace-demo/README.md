@@ -31,11 +31,14 @@ The UI steps are:
    `client_secret`.
 4. In GMA mode, log in with Red Hat SSO, copy the authorization `code`, and
    exchange it for an access token through the local server.
-5. Build and send an A2A `message/send` JSON-RPC request.
+5. Send a non-blocking A2A `message/send` JSON-RPC request and poll
+   `tasks/get` until the task reaches a terminal state.
 6. Cancel the simulated order and clear local state.
 
-The A2A panel shows `Running…`, `Completed`, or `Failed` while the request is
-executed; the response is rendered in the panel’s output box.
+The A2A panel shows `Running…`, `Completed`, `Input required`, or `Failed`
+while the request is executed; the final task or message is rendered in the
+panel’s output box. Submitting and polling are separate short HTTP requests, so
+an ingress or route idle timeout does not cover the agent's reasoning window.
 
 Outside GMA mode, the bearer-token field is intended for an access token you
 already have.

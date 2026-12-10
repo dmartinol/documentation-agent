@@ -365,9 +365,10 @@ def build_mock_dcr_response(order: Mapping[str, Any]) -> dict[str, Any]:
 
 def build_message_send_request(query: str) -> dict[str, Any]:
     message_id = str(uuid.uuid4())
+    request_id = str(uuid.uuid4())
     return {
         "jsonrpc": "2.0",
-        "id": message_id,
+        "id": request_id,
         "method": "message/send",
         "params": {
             "message": {
@@ -375,9 +376,41 @@ def build_message_send_request(query: str) -> dict[str, Any]:
                 "role": "user",
                 "messageId": message_id,
                 "parts": [{"kind": "text", "text": query}],
-            }
+            },
+            "configuration": {
+                "blocking": False,
+                "acceptedOutputModes": ["text/plain"],
+            },
         },
     }
+
+
+def build_task_get_request(task_id: str) -> dict[str, Any]:
+    return {
+        "jsonrpc": "2.0",
+        "id": str(uuid.uuid4()),
+        "method": "tasks/get",
+        "params": {"id": task_id},
+    }
+
+
+def normalize_a2a_response(response: Mapping[str, Any]) -> dict[str, Any]:
+    if response.get("jsonrpc") != "2.0":
+        raise DemoServerError("The agent returned an invalid JSON-RPC response")
+    error = response.get("error")
+    if error is not None:
+        message = (
+            error.get("message")
+            if isinstance(error, Mapping) and error.get("message")
+            else "unspecified error"
+        )
+        raise DemoServerError(
+            f"The agent returned a JSON-RPC error: {message}", status=502
+        )
+    result = response.get("result")
+    if not isinstance(result, dict):
+        raise DemoServerError("The agent returned no JSON-RPC result")
+    return result
 
 
 def upstream_json(
@@ -599,6 +632,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
             "/api/dcr": self._handle_dcr,
             "/api/token": self._handle_token_exchange,
             "/api/message/send": self._handle_message_send,
+            "/api/task": self._handle_task,
             "/api/cleanup": self._handle_cleanup,
             "/dcr": self._handle_local_dcr,
         }
@@ -713,14 +747,35 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         if authorization_header:
             authorization = authorization_header
 
+        response = self._a2a_json(
+            build_message_send_request(query.strip()),
+            authorization=authorization,
+        )
+        self._send_json({"a2aResponse": response})
+
+    def _handle_task(self) -> None:
+        payload = self._read_json()
+        task_id = payload.get("taskId")
+        if not isinstance(task_id, str) or not task_id:
+            raise ValueError("taskId must be a non-empty string")
+        authorization = self.headers.get("Authorization")
+        response = self._a2a_json(
+            build_task_get_request(task_id),
+            authorization=authorization,
+        )
+        self._send_json({"a2aResponse": response})
+
+    def _a2a_json(
+        self, payload: Mapping[str, Any], *, authorization: str | None
+    ) -> dict[str, Any]:
         response = upstream_json(
             self.demo_config.message_send_url,
             method="POST",
-            payload=build_message_send_request(query.strip()),
+            payload=payload,
             authorization=authorization,
             timeout=self.demo_config.request_timeout,
         )
-        self._send_json({"a2aResponse": response})
+        return normalize_a2a_response(response)
 
     def _handle_cleanup(self) -> None:
         payload = self._read_json()

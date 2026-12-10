@@ -184,6 +184,67 @@
         return JSON.stringify(value, null, 2);
       }
 
+      const TERMINAL_TASK_STATES = new Set([
+        "completed",
+        "failed",
+        "rejected",
+        "input-required",
+        "canceled",
+        "auth-required",
+        "auth_required",
+      ]);
+      const TASK_POLL_INTERVAL_MS = 1000;
+      const TASK_POLL_SLOW_INTERVAL_MS = 2000;
+      const TASK_POLL_SLOW_AFTER_MS = 20000;
+      const TASK_POLL_DEADLINE_MS = 200000;
+
+      function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+      }
+
+      function a2aResult(payload) {
+        if (payload?.error) {
+          throw new Error(payload.error.message || "The agent returned a JSON-RPC error.");
+        }
+        return payload;
+      }
+
+      function taskState(task) {
+        return task?.status?.state || "";
+      }
+
+      async function waitForA2aTask(initialTask, headers) {
+        const startedAt = Date.now();
+        let task = a2aResult(initialTask);
+        if (task?.kind === "message") {
+          return task;
+        }
+        while (!TERMINAL_TASK_STATES.has(taskState(task))) {
+          const elapsed = Date.now() - startedAt;
+          const taskId = task?.id;
+          if (!taskId) {
+            throw new Error("The agent did not return a task ID.");
+          }
+          if (elapsed >= TASK_POLL_DEADLINE_MS) {
+            throw new Error("The agent did not finish in time.");
+          }
+          await sleep(
+            elapsed >= TASK_POLL_SLOW_AFTER_MS
+              ? TASK_POLL_SLOW_INTERVAL_MS
+              : TASK_POLL_INTERVAL_MS
+          );
+          const result = await post("/api/task", { taskId }, headers);
+          task = a2aResult(result.a2aResponse);
+          if (task?.kind === "message") {
+            return task;
+          }
+          if (task?.id !== undefined && task.id !== taskId) {
+            throw new Error("The agent changed the polled task ID.");
+          }
+        }
+        return task;
+      }
+
       function renderDcrProvider(config) {
         elements.dcrProviderLabel.textContent = `(${config.dcrProvider})`;
         if (config.dcrProvider === "mock") {
@@ -331,8 +392,15 @@
             { query: elements.query.value },
             headers
           );
-          elements.sendOutput.textContent = render(result.a2aResponse);
-          setSendStatus("Completed", "completed");
+          const response = await waitForA2aTask(result.a2aResponse, headers);
+          elements.sendOutput.textContent = render(response);
+          if (response?.kind === "message" || taskState(response) === "completed") {
+            setSendStatus("Completed", "completed");
+          } else if (taskState(response) === "input-required") {
+            setSendStatus("Input required", "running");
+          } else {
+            setSendStatus("Failed", "failed");
+          }
         })
       );
 
