@@ -97,7 +97,7 @@ client-credentials token with scope `api.iam.clients.gma`, then posts:
 
 ```json
 {
-  "name": "documentation-agent-demo-<order-id>",
+  "name": "<client-name-prefix><12-character-demo-suffix>",
   "orgId": "<configured-gma-org-id>",
   "redirectUris": ["https://vertexaisearch.cloud.google.com/oauth-redirect"]
 }
@@ -110,6 +110,11 @@ prefix with `GOOGLE_MARKETPLACE_REDIRECT_URI` and
 can come from the environment or the Git-ignored local config file; the UI shows
 the active DCR provider, endpoint, and whether these GMA settings are configured,
 but never displays their values.
+
+The demo uses a compact generated suffix for the GMA tenant name and rejects
+names longer than 50 characters before contacting the provider. If a custom
+prefix triggers that check, shorten `GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX` or
+`client_name_prefix`.
 
 If an absolute `GOOGLE_MARKETPLACE_DCR_URL` ends in
 `/apis/beta/acs/v1`, the demo auto-selects GMA mode. A non-GMA absolute URL

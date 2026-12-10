@@ -33,6 +33,7 @@ DEFAULT_GMA_AUTHORIZATION_URL = (
 DEFAULT_AUTHORIZATION_SCOPE = "docs:read"
 DEFAULT_REDIRECT_URI = "https://vertexaisearch.cloud.google.com/oauth-redirect"
 DEFAULT_CLIENT_NAME_PREFIX = "documentation-agent-demo-"
+MAX_GMA_TENANT_NAME = 50
 GMA_ADMIN_SCOPE = "api.iam.clients.gma"
 LOCAL_ADDRESS = "127.0.0.1"
 MAX_REQUEST_BYTES = 64 * 1024
@@ -196,6 +197,7 @@ class DemoState:
         order_id = f"gmarket-order-{uuid.uuid4()}"
         order = {
             "orderId": order_id,
+            "tenantNameSuffix": secrets.token_hex(6),
             "planId": "documentation-agent-demo-plan",
             "entitlementId": f"entitlement-{uuid.uuid4()}",
             "status": "active",
@@ -274,9 +276,15 @@ def build_gma_registration(
     redirect_uri: str,
     client_name_prefix: str,
 ) -> dict[str, Any]:
-    order_id = order["orderId"]
+    tenant_name = f"{client_name_prefix}{order['tenantNameSuffix']}"
+    if len(tenant_name) > MAX_GMA_TENANT_NAME:
+        raise DemoServerError(
+            "GMA tenant name exceeds 50 characters; shorten "
+            "GOOGLE_MARKETPLACE_CLIENT_NAME_PREFIX",
+            status=400,
+        )
     return {
-        "name": f"{client_name_prefix}{order_id}",
+        "name": tenant_name,
         "orgId": org_id,
         "redirectUris": [redirect_uri],
     }

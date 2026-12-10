@@ -86,6 +86,7 @@ def test_order_state_is_created_and_cancelled_in_memory() -> None:
     canceled = state.cancel_order(order["orderId"])
 
     assert order["status"] == "active"
+    assert len(order["tenantNameSuffix"]) == 12
     assert canceled is not None
     assert canceled["status"] == "canceled"
     assert state.cancel_order(order["orderId"]) is None
@@ -177,7 +178,7 @@ def test_environment_gma_credentials_override_local_config_file(
 
 
 def test_gma_registration_and_response_use_provider_protocol() -> None:
-    order = {"orderId": "order-1"}
+    order = {"orderId": "order-1", "tenantNameSuffix": "suffix-1"}
 
     registration = build_gma_registration(
         order,
@@ -194,7 +195,7 @@ def test_gma_registration_and_response_use_provider_protocol() -> None:
     )
 
     assert registration == {
-        "name": "documentation-agent-demo-order-1",
+        "name": "documentation-agent-demo-suffix-1",
         "orgId": "example-org-id",
         "redirectUris": [DEFAULT_REDIRECT_URI],
     }
@@ -252,6 +253,20 @@ def test_gma_token_response_is_normalized_without_refresh_token() -> None:
 def test_gma_token_response_requires_access_token() -> None:
     with pytest.raises(DemoServerError, match="did not contain access_token"):
         normalize_gma_token_response({"refresh_token": "refresh-token-1"})
+
+
+def test_gma_tenant_name_is_rejected_before_network_call_when_too_long() -> None:
+    order = {"orderId": "order-1", "tenantNameSuffix": "0123456789abcdef"}
+
+    with pytest.raises(
+        DemoServerError, match="GMA tenant name exceeds 50 characters"
+    ):
+        build_gma_registration(
+            order,
+            org_id="example-org-id",
+            redirect_uri=DEFAULT_REDIRECT_URI,
+            client_name_prefix="a-prefix-longer-than-the-gma-limit-",
+        )
 
 
 def test_gma_mode_requires_org_id_and_credentials_before_network_call(
