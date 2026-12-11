@@ -22,20 +22,40 @@ local mock DCR endpoint at `/dcr`, so no real Google or OAuth credentials are
 required. The default agent is convenient for running the runtime locally; use
 any remote A2A agent by overriding the URL as described below.
 
-The UI steps are:
+The setup and cleanup flow is:
 
 1. Fetch `/.well-known/agent.json`.
 2. Create a simulated Marketplace order. This step calls the demo's local
    `/api/order` endpoint and does not contact the agent or Google.
-3. Register an OAuth client through DCR and display its `client_id` and
-   `client_secret`.
+3. Register an OAuth client through DCR. The UI shows its `client_id` and masks
+   the `client_secret`, which stays in memory for token exchange.
 4. In GMA mode, log in with Red Hat SSO, copy the authorization `code`, and
    exchange it for an access token through the local server.
-5. Build and send an A2A `message/send` JSON-RPC request.
-6. Cancel the simulated order and clear local state.
+5. Send a documentation question from the A2A workspace. This submits a
+   non-blocking A2A `message/send` request and polls `tasks/get` until the task
+   reaches a terminal state.
+6. Cancel the simulated order and clear the order and OAuth credentials.
 
-The A2A panel shows `Running…`, `Completed`, or `Failed` while the request is
-executed; the response is rendered in the panel’s output box.
+The larger A2A workspace contains sample queries, an in-memory transcript, and
+the A2A composer. Each send starts an independent task. Submitting and polling
+are separate short HTTP requests, so an ingress or route idle timeout does not
+cover the agent's reasoning window. The transcript remains until the page is
+reloaded, including after cleanup.
+
+On wide screens, drag the separators to resize either sidebar or use its arrow
+button to collapse it. Sample queries start expanded and can be collapsed.
+
+The run inspector has three dedicated tabs:
+
+- `Workflow` shows task basics and the structured `documentation_agent`
+  workflow metadata when the agent returns it.
+- `Evidence` shows only the structured references from that workflow metadata;
+  answer text is never treated as a citation contract.
+- `Raw` shows the latest A2A response and a collapsible discovered Agent Card.
+
+The A2A workspace shows `Idle`, `Running…`, `Completed`, `Input required`, or
+`Failed` while each request is executed. Sample-query buttons only prefill the
+composer; sending always requires the A2A submit action.
 
 Outside GMA mode, the bearer-token field is intended for an access token you
 already have.
@@ -143,6 +163,25 @@ endpoint, avoiding the CORS workaround used by the historical static Lightspeed
 demo. The exchanged access token is held in browser memory and inserted into the
 A2A request; no token or authorization code is written to disk or logged.
 
+## Check and remove demo clients
+
+Use `scripts/check_clients.sh` to list clients whose SSO display name starts
+with `client_name_prefix` from `examples/google-marketplace-demo/config.json`
+(it falls back to `config.example.json` if the local file is absent):
+
+```sh
+./scripts/check_clients.sh .env.stage
+```
+
+The script reads `gma_client_id`, `gma_client_secret`, `gma_token_url`,
+`gma_api_url`, `gma_org_id`, and `client_name_prefix` from the demo config. An
+optional env file may override the GMA API URL, token URL, and organization ID;
+OAuth credentials always come from the config file. It requests a
+client-credentials token with scope `api.iam.clients.gma` and lists only clients
+whose name starts with the configured prefix. The script prompts for client
+numbers to delete; press Enter or `q` to leave them untouched. Deletion requires
+typing `DELETE`; credentials and access tokens are not printed.
+
 If the remote agent returns HTTP 503 during the A2A step while Red Hat SSO
 introspection returns HTTP 401, the dynamically issued caller token is not the
 failure point. The agent's introspection client (`A2A_AUTH_CLIENT_ID` and
@@ -154,14 +193,17 @@ agent deployment.
 - The browser uses ordinary JavaScript memory only; there are no cookies,
   `localStorage`, `sessionStorage`, or files.
 - The local server keeps only the active simulated order in process memory.
-- Mock or remote DCR credentials are returned to the UI and held in JavaScript
-  memory only; they are not written to disk or logged.
+- Mock or remote DCR credentials stay in JavaScript memory; the client secret
+  is masked as `****` in the UI and is not written to disk or logged.
 - Authorization codes, access tokens, and bearer tokens are held in memory and
   sent through the local proxy only. They are not persisted or logged.
-- Cleanup cancels the order and clears all UI fields and state.
+- Cleanup cancels the order and clears the order, registered-client details,
+  authorization code, and bearer token. The in-memory transcript remains until
+  the page is reloaded.
 - In GMA mode, cleanup deletes the registered client through
-  `DELETE <gma-tenant-api>/<client_id>` before clearing local state. A `204`
-  response means the client was deleted; `404` is treated as already deleted.
+  `DELETE <gma-tenant-api>/<client_id>` before clearing order and client state.
+  A `204` response means the client was deleted; `404` is treated as already
+  deleted.
 - The local mock has no remote client, so cleanup is simulated there. RFC-only
   mode also does not delete a client because RFC 7591 registration does not
   define a standard deletion endpoint.
