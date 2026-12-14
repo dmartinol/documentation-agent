@@ -59,8 +59,11 @@ Images default to the `linux/amd64` platform expected by the deployment
 cluster. Override the platform with `IMAGE_PLATFORM` when needed, the
 repository and tag with `IMAGE_REPOSITORY` and `IMAGE_TAG`, or set the matching
 `AGENT_IMAGE_REPOSITORY` and `AGENT_IMAGE_TAG` values in the deployment
-environment file. Build and push use Podman when it is installed and fall back
-to Docker. Override the container engine with `CONTAINER_ENGINE=<command>`.
+environment file. Override the LCORE sidecar image at deployment with
+`LCORE_IMAGE_REPOSITORY` and `LCORE_IMAGE_TAG`; the defaults are
+`quay.io/lightspeed-core/lightspeed-stack:latest`. Build and push use Podman
+when it is installed and fall back to Docker. Override the container engine
+with `CONTAINER_ENGINE=<command>`.
 
 ## Helm chart publication
 

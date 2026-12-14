@@ -155,6 +155,12 @@ trap 'rm -f "$deployment_values"' EXIT
   done
 
   printf '%s\n' \
+    'lcore:' \
+    '  image:' \
+    "    repository: \"${LCORE_IMAGE_REPOSITORY:-quay.io/lightspeed-core/lightspeed-stack}\"" \
+    "    tag: \"${LCORE_IMAGE_TAG:-latest}\""
+
+  printf '%s\n' \
     'ingress:' \
     "  enabled: $ingress_enabled" \
     "  host: \"$ingress_host\"" \

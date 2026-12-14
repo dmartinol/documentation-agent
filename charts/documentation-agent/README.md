@@ -70,6 +70,9 @@ From a repository checkout, build and push the agent image before setting
 `agent.image.repository` and `agent.image.tag` to a registry-reachable
 reference. The convenience deployment script reads these values from the
 optional `AGENT_IMAGE_REPOSITORY` and `AGENT_IMAGE_TAG` environment variables.
+It also accepts `LCORE_IMAGE_REPOSITORY` and `LCORE_IMAGE_TAG` to override the
+LCORE sidecar image; by default it uses the LCORE chart values
+`quay.io/lightspeed-core/lightspeed-stack:latest`.
 
 The chart automatically renders LCORE's delegated
 `authorization_headers.Authorization: oauth` setting. At request time, the

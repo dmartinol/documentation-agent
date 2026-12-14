@@ -49,10 +49,13 @@ data:
         - type: openai
           id: openai
           api_key_env: AGENT_LLM_API_KEY
-          extra:
-            base_url: {{ .Values.agent.llm.baseUrl | quote }}
           allowed_models:
             - {{ .Values.agent.llm.model | quote }}
+          config:
+            api_key: ${env.AGENT_LLM_API_KEY}
+            base_url: {{ .Values.agent.llm.baseUrl | quote }}
+          extra:
+            base_url: {{ .Values.agent.llm.baseUrl | quote }}
     mcp_servers:
       - name: {{ $server.name | quote }}
         url: {{ $server.url | quote }}
