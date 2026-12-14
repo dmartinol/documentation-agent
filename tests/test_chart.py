@@ -94,10 +94,11 @@ def test_chart_reuses_one_model_triplet_for_agent_and_lcore() -> None:
     assert 'default_model: "vendor/model"' in output
 
     inference = output[output.index("inference:") :].split("mcp_servers:", 1)[0]
-    assert inference.count('base_url: "https://model.example.test/v1"') == 1
-    assert "config:" not in inference
+    assert inference.count('base_url: "https://model.example.test/v1"') == 2
+    assert "config:" in inference
+    assert "api_key: ${env.AGENT_LLM_API_KEY}" in inference
     assert "api_key_env: AGENT_LLM_API_KEY" in inference
-    assert "api_key:" not in inference
+    assert "extra:" in inference
     assert "LCORE_MODEL_API_KEY" not in output
     assert "LCORE_MODEL_BASE_URL" not in output
 
